@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
+    <application android:label="GetAppNameService">
+
+
+        <receiver
+            android:name="com.github.mpseengineering.getappnameservice.PackageServiceReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="com.github.mpseengineering.getappnameservice.PACKAGE_SERVICE" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
