@@ -313,7 +313,7 @@ signature.
 
 `GetAppName` is licensed under the **GNU General Public License, version 3 or
 any later version** (GPL-3.0-or-later). The full text ships with this
-repository as [LICENSE.md](../LICENSE.md).
+repository as [LICENSE.md](LICENSE.md).
 
 - **Copyleft.** If you distribute this software, or anything derived from it,
   you must pass on the same freedoms and hand recipients the corresponding

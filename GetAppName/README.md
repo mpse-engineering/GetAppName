@@ -228,7 +228,7 @@ signature.
 
 Part of the `GetAppName` project, licensed under the **GNU General Public
 License, version 3 or any later version** (GPL-3.0-or-later); the full text is
-[LICENSE.md](../../LICENSE.md) at the root of the repository.
+[LICENSE.md](../LICENSE.md) at the root of the repository.
 
 Copyleft applies: anything you distribute that is derived from this code must
 carry the same terms and its source. No warranty.
