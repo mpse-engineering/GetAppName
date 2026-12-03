@@ -4,16 +4,16 @@ plugins {
 
 android {
     namespace 'com.github.mpseengineering.getappnameservice'
-    compileSdk 34
+    compileSdk 35
 
     defaultConfig {
         applicationId "com.github.mpseengineering.getappnameservice"
         minSdk 21
-        targetSdk 34
+        targetSdk 35
 
         archivesBaseName = "GetAppNameService"
         versionCode 1
-        versionName "1.0"
+        versionName "1.1"
     }
 
         signingConfigs {

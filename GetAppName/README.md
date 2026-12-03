@@ -1,5 +1,7 @@
 # GetAppName
 
+[Back to the project README](../README.md)
+
 Resolve Android package names to their human-readable application labels — on
 the device, from the shell, without installing an app, and without the Android
 SDK on your build machine.
@@ -24,8 +26,9 @@ requires `--set`. See [Which tool?](#which-tool).
 - `javac` (JDK 8+) and `dx` or `d8` on the build host, only if you build it
 - **No Android SDK required** on the build host
 
-Tested on Android 9 and 14 (Pixel-class, ~480 packages). Other versions are
-untested; reports welcome.
+Tested and verified on Android 5.1, 6, 9, 11, 14, 15 and 16, and should work on
+Android 5.0 (API 21). The timings below come from two devices: 526 packages on
+Android 15 and 595 packages on Android 16.
 
 ---
 
@@ -73,64 +76,183 @@ The included `build.sh` wraps the dx path. Edit it if your tool paths differ.
 `install.sh` adds this alias to your shell profile, so after a new shell you can
 skip the long form:
 
-	alias getappname='adb shell CLASSPATH=/data/local/tmp/get_app_name_dex.jar app_process /data/local/tmp GetAppName'
+	alias getappname='adb exec-out CLASSPATH=/data/local/tmp/get_app_name_dex.jar app_process /data/local/tmp GetAppName'
 
-	# all installed packages, TAB-separated  (pkg <TAB> label)
+	# all installed packages, TAB-separated
 	getappname
-	# append APK path as a third column
+	# append the APK path as a sixth column
 	getappname --include-path
 	# JSON-style output
 	getappname --format-json
 	# JSON with path
 	getappname --format-json --include-path
-	# include uninstalled-but-remembered packages
+	# every package, whatever its installation status
 	getappname --include-uninstalled
-	# specific packages only (--set overrides --include-uninstalled)
+	# specific packages only
 	getappname --set com.android.settings com.android.chrome
 	# combine
 	getappname --set com.android.settings com.android.chrome --include-path --format-json
 
 Without the alias, the same thing spelled out:
 
-	adb shell CLASSPATH=/data/local/tmp/get_app_name_dex.jar app_process /data/local/tmp GetAppName --format-json
+	adb exec-out CLASSPATH=/data/local/tmp/get_app_name_dex.jar app_process /data/local/tmp GetAppName --format-json
 
 ### Flags
 
 | **Flag**                 | **Effect**                                                          |
 | ------------------------ | ------------------------------------------------------------------- |
-| (none)                   | All installed packages, `pkg<TAB>label`                            |
-| `--include-uninstalled`  | Include uninstalled packages still remembered by PM                 |
-| `--include-path`         | Append APK path: `pkg<TAB>label<TAB>path`                          |
-| `--format-json`          | Emit `[{'package':'...','label':'...'},...]` instead of TAB rows    |
-| `--set pkgA pkgB ...`    | Only the listed packages. Set mode ignores `--include-uninstalled`  |
+| (none)                   | All installed packages, one TAB row each                           |
+| `--include-uninstalled`  | List every package on the device whatever its installation status: installed, uninstalled, disabled by user, disabled until used, disabled system |
+| `--include-path`         | Append the APK path as the last column                             |
+| `--format-json`          | Emit `{"device":{...},"packages":[{"package":...,"label":...,"installStatusType":...,"versionName":...,"type":...},...]}` instead of TAB rows      |
+| `--set pkgA pkgB ...`    | Only the listed packages, each looked up with the full mask: every installation type is found, and `--include-uninstalled` changes nothing in set mode |
 
 Plain arguments (without `--set`) are treated as `--set pkgA pkgB ...`. Flags
 can appear in any order. `--set` consumes package names until the next
 `--`-prefixed token. `--set` with no package names returns every installed
 package, the same as giving no arguments at all.
 
+### Columns
+
+Every row has the same five columns; `--include-path` adds a sixth.
+
+| **Column**     | **Value** |
+| -------------- | --------- |
+| Package        | The package name. |
+| Label          | The human-readable label, resolved the way `PackageItemInfo.loadLabel()` does: `nonLocalizedLabel` → `labelRes` through `AssetManager` with the base APK, `splitSourceDirs` and the package's overlays → `ApplicationInfo.name` → `packageName`. |
+| Install Status | An `InstallStatusType` name — see below. |
+| Version Name   | `PackageInfo.versionName`. When a package has no string version, `Unknown (<long version code>)`, for example `Unknown (352090000)`. |
+| Type           | An `AndroidPackageType` name — see below. |
+| Path           | `sourceDir` of the base APK. Only with `--include-path`. |
+
+Rows are sorted by label. `--set` is the exception: it returns the packages in
+the order you named them.
+
+The query behind `--include-uninstalled` is `UNINSTALLED_PACKAGES_MASK`. Besides
+uninstalled, disabled and disabled-until-used packages it ORs `MATCH_ALL`,
+`MATCH_APEX`, `MATCH_INSTANT`, `MATCH_HIDDEN_UNTIL_INSTALLED_COMPONENTS`,
+`MATCH_ARCHIVED_PACKAGES`, `MATCH_QUARANTINED_COMPONENTS`,
+`MATCH_CLONE_PROFILE`, `MATCH_STATIC_SHARED_AND_SDK_LIBRARIES`,
+`GET_SHARED_LIBRARY_FILES` and the two direct-boot flags, so nothing this user's
+package manager knows about is left out. `MATCH_ANY_USER` is deliberately not
+included: it needs `INTERACT_ACROSS_USERS`, a signature permission.
+
+#### `installStatusType` values
+
+| **Value**             | **Meaning** |
+| --------------------- | ----------- |
+| `INSTALLED`           | `FLAG_INSTALLED` is set and the app is enabled — the normal state. |
+| `UNINSTALLED`         | `FLAG_INSTALLED` is clear: `PackageManager` still keeps the package record even though the app is not installed. On Android 15+ a package can be uninstalled with its data kept — the APK is gone, the data stays, and the record remains. The label falls back to the package name only when no label can be resolved. |
+| `DISABLED_BY_USER`    | Installed, but disabled by an explicit user action (`COMPONENT_ENABLED_STATE_DISABLED_USER`). |
+| `DISABLED_UNTIL_USED` | Installed, but disabled until first use (`COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED`) — preinstalled apps Android has not needed yet. |
+| `DISABLED_SYSTEM`     | Installed, but disabled by the system or the manifest (`COMPONENT_ENABLED_STATE_DISABLED`, or `ApplicationInfo.enabled` false) — debloated system apps. |
+
+#### `type` values
+
+| **Value**                | **Meaning** |
+| ------------------------ | ----------- |
+| `UNKNOWN`                | Fallback when no other classification applies. |
+| `USER_APP`               | Standard user-installed third-party application. |
+| `APEX`                   | Android Pony EXpress container (`.apex`) holding OS or vendor modules, API 29+. |
+| `APK_IN_APEX`            | Standard APK mounted inside an active `/apex/` container, such as `PermissionController` or `NetworkStack`. |
+| `RESOURCE_OVERLAY`       | Runtime Resource Overlay (RRO) that targets another package's resources. |
+| `BUILTIN_LIBRARY`        | Shared library built into the OS image and not updatable (`SharedLibraryInfo.TYPE_BUILTIN`). |
+| `STATIC_SHARED_LIBRARY`  | Versioned static shared library (`SharedLibraryInfo.TYPE_STATIC`), such as `TrichromeLibrary`. |
+| `DYNAMIC_SHARED_LIBRARY` | Updatable, backwards-compatible dynamic shared library (`SharedLibraryInfo.TYPE_DYNAMIC`). |
+| `SDK_SHARED_LIBRARY`     | Updatable, backwards-incompatible SDK shared library (`SharedLibraryInfo.TYPE_SDK_PACKAGE`), API 33+. |
+| `PRIVILEGED_SYSTEM_APP`  | Privileged system app installed from `/priv-app/`. |
+| `UPDATED_SYSTEM_APP`     | Preinstalled system app updated onto `/data` (`FLAG_UPDATED_SYSTEM_APP`). |
+| `SYSTEM_APP`             | Preinstalled read-only system app (`FLAG_SYSTEM`). |
+
 ### Output
 
-TAB-delimited (default):
+TAB-delimited (default), device header first:
 
-	com.android.settings Settings
-	com.android.chrome Chrome
+	Manufacturer	motorola
+	Model	moto g - 2025
+	Device	kansas
+	Build Display	W1VKS36H.9-12-9-8-3
+	FingerPrint	motorola/kansas_g_sys/kansas:16/W1VKS36H.9-12-9-8-3/4eab3-6b8cf8:user/release-keys
+	Build Date	Wed Jul 01 07:20:48 EDT 2026
+	Android API	36
+	Android Version	Android 16
+	Auditor	GetAppName
+	Auditor Version	1.1
+	Audit Type	Full, Including uninstalled
+	Audited Packages	595
+	Audit Date	Tue Dec 01 07:56:15 EST 2026
 
-With `--include-path`:
+	Package	Label	Install Status	Version Name	Type
+	com.android.chrome	Chrome	INSTALLED	141.0.7390.78	UPDATED_SYSTEM_APP
+	com.android.settings	Settings	INSTALLED	16	SYSTEM_APP
 
-	com.android.settings Settings /system/priv-app/Settings/Settings.apk
+With `--include-path` the APK path is appended:
 
-With `--format-json` (single-quoted, not RFC 8259 — pipe through
-`sed "s/'/\"/g"` if a strict parser needs it):
+	com.android.settings	Settings	INSTALLED	16	SYSTEM_APP	/system/priv-app/Settings/Settings.apk
 
-	[{'package':'com.android.settings','label':'Settings'},
-	{'package':'com.android.chrome','label':'Chrome'}]
+Every row carries its status after the label. With `--include-uninstalled` the list
+is every package on the device, whatever its installation status:
+
+	com.android.chrome	Chrome	DISABLED_SYSTEM	141.0.7390.78	UPDATED_SYSTEM_APP
+	com.android.settings	Settings	INSTALLED	16	SYSTEM_APP
+
+Status is an `InstallStatusType` name: `INSTALLED`, `UNINSTALLED`,
+`DISABLED_BY_USER`, `DISABLED_UNTIL_USED`, `DISABLED_SYSTEM`. The status column is
+not gated by `--include-uninstalled`.
+
+Only `INSTALLED` means installed and enabled: `DISABLED_BY_USER`,
+`DISABLED_UNTIL_USED` and `DISABLED_SYSTEM` are present on the device but
+disabled, so a filter that keeps only `INSTALLED` will skip debloated system apps.
+`UNINSTALLED` — or no longer answerable by `PackageManager`, which for the caller
+is the same thing: the package record may remain, and on Android 15+ a package can
+be uninstalled with its data kept — the APK is gone, the data stays. A label is
+reported when one can still be resolved; otherwise it falls back to the package
+name.
+
+`--set ... --include-uninstalled` still prints the status column; in set mode the
+flag changes nothing — the lookup is already forced onto the full mask, so an
+uninstalled, archived or disabled name is found either way.
+
+With `--format-json` (RFC 8259, so it pipes straight into `jq`):
+
+	{
+	"device":{
+		"manufacturer":"motorola",
+		"model":"moto g power 5G - 2024",
+		"device":"cancunn",
+		"buildDisplay":"V1UDS35H.26-14-6-2-11",
+		"fingerPrint":"motorola/cancunn_g_sys/cancunn:15/V1UDS35H.26-14-6-2-11/27ec35b-72bc9:user/release-keys",
+		"buildDate":"Mon Jul 27 13:30:15 EDT 2026",
+		"androidAPI":35
+	,
+		"androidVersion":"Android 15",
+		"auditor":"GetAppName",
+		"auditorVersion":"1.1",
+		"auditType":"Full, Including uninstalled",
+		"auditedPackages":526
+	,
+		"auditDate":"Tue Dec 01 23:52:15 EST 2026"
+	},
+	"packages" : [
+	{"package":"com.android.chrome","label":"Chrome","installStatusType":"INSTALLED","versionName":"127.0.6533.103","type":"SYSTEM_APP"},
+	{"package":"com.android.settings","label":"Settings","installStatusType":"INSTALLED","versionName":"15","type":"PRIVILEGED_SYSTEM_APP"}
+	]
+	}
+
+`"installStatusType"` (an `InstallStatusType` name), `"versionName"` and
+`"type"` are on every row, with or without `--include-uninstalled`. `"path"` is
+added last when `--include-path` is given:
+
+	{"device":{...},
+	"packages" : [
+	{"package":"com.android.settings","label":"Settings","installStatusType":"INSTALLED","versionName":"15","type":"PRIVILEGED_SYSTEM_APP","path":"/system_ext/priv-app/SettingsMoto/SettingsMoto.apk"}
+	]}
 
 ### Calling the DEX directly
 
 If you have your own launcher script, the raw form is:
 
-	adb shell CLASSPATH=/data/local/tmp/get_app_name_dex.jar app_process / GetAppName --include-path --format-json
+	adb exec-out CLASSPATH=/data/local/tmp/get_app_name_dex.jar app_process / GetAppName --include-path --format-json
 
 The second argument to `app_process` (`/`) is the cmd-dir; any value works.
 
@@ -142,12 +264,19 @@ The second argument to `app_process` (`/`) is the cmd-dir; any value works.
 2. **Fetch `ApplicationInfo`.** Given a package name,
    `getApplicationInfo(pkg, flags, userId)` returns the metadata, including
    `sourceDir`, `labelRes`, and `nonLocalizedLabel`.
-3. **Resolve the label.** Two paths:
+3. **Resolve the label.** The chain matches `PackageItemInfo.loadLabel()`:
    - `nonLocalizedLabel` is set → use it. Fast path, and most system and Google
      apps take it.
-   - `labelRes` is set → build an `AssetManager` pointing at `sourceDir`,
-     construct a `Resources` object, call `getText(labelRes)`. Since there is no
-     `Context`, this is done manually via reflection.
+   - `labelRes` is set → build an `AssetManager` for `sourceDir`, apply the
+     package's resource overlays (API < 30 `addOverlayPath`, API 30+ idmap via
+     `IOverlayManager`) and its split APKs (API 21+, so a language split such as
+     `split_config.en.apk` overrides `base.apk`), construct `Resources` with the
+     device's live `Configuration`, and call `getText(labelRes)`. Since there is
+     no `Context`, this is done manually via reflection.
+   - nothing resolved → `name` (`android:name`), then `packageName`.
+
+Every row carries a status from `getApplicationEnabledSetting`: `INSTALLED`,
+`UNINSTALLED`, `DISABLED_BY_USER`, `DISABLED_UNTIL_USED` or `DISABLED_SYSTEM`.
 4. **Print.** The resolved string goes to stdout.
 
 All Android classes are accessed via reflection (`Class.forName`). The tool
@@ -157,44 +286,45 @@ on API 33).
 
 ## Performance
 
-Measured on a Pixel-class device, Android 14, ~480 packages:
+Measured on a 526-package Android 15 device and a 595-package Android 16 device,
+about 2 s on both:
 
 | **Run**                        | **Time** |
 | ------------------------------ | -------- |
-| All packages, TAB              | ~1.9 s   |
-| All packages, `--include-path` | ~1.9 s   |
-| All packages, `--format-json`  | ~1.9 s   |
+| All packages, TAB              | ~2 s     |
+| All packages, `--include-path` | ~2 s     |
+| All packages, `--format-json`  | ~2 s     |
 
-Deterministic. The cost is dominated by `app_process` startup (~1.5 s) plus the
+Deterministic. The cost is dominated by `app_process` startup plus the
 per-package IPC. The `Resources` construction needed for non-literal labels is
 paid only for the minority of apps that need it — most hit `nonLocalizedLabel`
 and skip it.
 
 For comparison, the `aapt2` workflow (pull each APK, run `aapt2` per APK) takes
-about 14 minutes for the same package count. The gain here comes from doing
-all 480 lookups in one process rather than 480.
+about 14 minutes. The gain here comes from doing every lookup in one process
+rather than one process per package.
 
 ## Which tool?
 
 Two on-device implementations ship for the same task:
 
-|                           | **GetAppName (DEX)**        | **GetAppNameService (APK)**      |
-| ------------------------- | --------------------------- | -------------------------------- |
-| Install                   | None (`adb push`)           | `adb install`                    |
-| Requires root / shell     | Yes                         | No                               |
-| Build                     | `javac` + dx (3 commands)   | Gradle + AGP + SDK               |
-| Warm latency              | —                           | 0.3–0.5 s                        |
-| Cold latency              | ~1.9 s                      | ~1.9 s                           |
-| Latency variance          | None                        | Warm/cold dependent              |
-| Uses hidden APIs          | Yes (`IPackageManager`)     | No (public `PackageManager`)     |
-| Survives Android upgrades | Yes, with minor maintenance | Depends on SDK compat            |
+|                             | **GetAppName (DEX)**                     | **GetAppNameService (APK)**        |
+| --------------------------- | ---------------------------------------- | ---------------------------------- |
+| Install                     | None (`adb push`)                        | `adb install`                      |
+| Requires root / shell       | Yes                                      | No                                 |
+| Build                       | `javac` + dx (3 commands)                | Gradle + AGP + SDK                 |
+| Time, 526 pkgs (Android 15) | ~2 s                                     | ~6 s                               |
+| Time, 595 pkgs (Android 16) | ~2 s                                     | ~7 s                               |
+| Latency variance            | None                                     | Warm/cold dependent                |
+| Uses hidden APIs            | Yes (`IPackageManager`)                  | No (public `PackageManager`)       |
+| Package coverage            | Every package `pm list packages` returns | All but an unlinked static library |
+| Survives Android upgrades   | Yes, with minor maintenance              | Depends on SDK compat              |
 
 **Choose `GetAppName` (DEX)** if you want zero install, a three-command build,
 deterministic timing, and do not need an SDK on the host.
 
 **Choose `GetAppNameService` (APK)** if you are already building an Android app,
-or if warm-process speed matters and you run the tool frequently on your own
-device.
+or want the result without shell access on the device.
 
 Both accept the same flags and print the same rows; the DEX tool also accepts
 bare package arguments in place of `--set`, which the installed tool does not.
@@ -204,12 +334,13 @@ bare package arguments in place of `--set`, which the installed tool does not.
 | **Symptom**                                      | **Cause**                                               | **Fix**                                                                                   |
 | ------------------------------------------------ | ------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `ClassNotFoundException: GetAppName`             | DEX not on `CLASSPATH`, or wrong path                   | Check `adb shell ls -l /data/local/tmp/get_app_name_dex.jar` and the `CLASSPATH=` value    |
-| `NoSuchMethodException` with a stack trace       | A method signature changed on your Android version      | Check the `getParameterTypes()` inspection in `GetAppName.java`; open an issue with the trace |
+| `NoSuchMethodException` with a stack trace       | A method signature changed on your Android version      | Check the `getParameterTypes()` inspection for `getInstalledApplications` / `getApplicationEnabledSetting` in `GetAppName.java`; open an issue with the trace |
+| `RuntimeException: Cannot find getApplicationEnabledSetting` | `IPackageManager` no longer exposes that method | The tool stops at startup rather than emit rows with no status; check the `getParameterTypes()` inspection in `initReflection()` |
 | `NoSuchMethodError` at runtime                   | An Android API was removed                              | Same as above — the tool fails loudly rather than returning wrong data                    |
 | `(package not found)` for a specific package     | Package name typo, or app not installed                 | Verify with `pm list packages \| grep name`                                               |
 | `SecurityException` on `ServiceManager.getService` | Running as an unprivileged user on a locked-down build | Try `adb shell su -c '...'`                                                               |
 | Output has `\r\n`                                | Used `adb shell`, not `adb exec-out`                    | Pipe through `tr -d '\r'`, or use `adb exec-out`                                          |
-| Empty result with `--include-uninstalled`        | `MATCH_UNINSTALLED_PACKAGES` differs on your build      | Check `0x2000` in `GetAppName.java` — historical value, unlikely to change                 |
+| Empty result with `--include-uninstalled`        | `UNINSTALLED_PACKAGES_MASK` differs on your build       | Check `UNINSTALLED_PACKAGES_MASK` in `GetAppName.java` — it ORs `MATCH_UNINSTALLED_PACKAGES`, `MATCH_DISABLED_COMPONENTS`, `MATCH_DISABLED_UNTIL_USED_COMPONENTS`, `MATCH_ALL`, `MATCH_APEX`, `MATCH_ARCHIVED_PACKAGES`, `MATCH_QUARANTINED_COMPONENTS` and `MATCH_CLONE_PROFILE` |
 
 ## A note on hidden APIs
 
@@ -223,6 +354,43 @@ If a future Android version changes a signature, the tool fails loudly with a
 data. The fix is usually a one-line change in the method-signature inspection,
 since the tool dispatches on `getParameterTypes()` rather than hardcoding a
 signature.
+
+## Verifying the tool
+
+`Verify/`, one level up beside this folder, is the harness that shows this tool
+lists every package the device has and returns the same rows as the installed
+tool. It builds nothing: it uses the jar already at
+`GetAppName/get_app_name_dex.jar`, and pushes it to the device itself.
+
+| Script | What it checks | How to call it | Where it writes |
+| ------ | -------------- | -------------- | --------------- |
+| `data.sh` | captures the four outputs this tool prints | `sh Verify/data.sh [folder]` | `testdata/<version>/<serial>/data` by default |
+| `data.bat` | the same on Windows | `data.bat <folder>` | the folder given |
+| `compare.sh` | these captures against the installed tool's, capture by capture | `sh Verify/compare.sh [name]` | `testdata/compare/<version>/<name>/CompareReport.txt`, with the captures in `testdata/<version>/<name>/data` |
+| `verifyPackages.sh` | every package the device has appears in a list | `sh Verify/verifyPackages.sh <list-file>` | `PMList.txt` in the current directory, plus the two failure lists |
+| `verifyGetAppName.sh` | that check, against a fresh capture of this tool | `sh Verify/verifyGetAppName.sh [name]` | `testdata/Verifiy/<version>/<name>/GetAppName/` |
+| `collect.sh` | nothing of its own — runs compare, then the two verify scripts | `sh Verify/collect.sh` | wherever those three write |
+
+`<version>` is the first line of `Version.txt`. With no name, the device serial
+from `adb devices` is used. The installed tool's half of the comparison is
+captured by `Verify/datas.sh`, described in
+[its README](../GetAppNameService/README.md#verifying-the-tool).
+
+`compare.sh` pushes this jar to `/data/local/tmp`, installs the APK, and then
+compares each of the four captures in two parts: the header field by field,
+ignoring `auditor`, `auditorVersion` and `auditDate`, and the rows in the order
+each tool printed them — nothing is sorted, so row order is part of the test. The
+build date is compared as the day it names, because the two tools print one
+instant in two zones. It prints nothing for a capture that matches; exit status 0
+means all four matched.
+
+`verifyPackages.sh` rebuilds the device's list from `pm list packages -u`, plus
+`pm list packages --apex-only` and `dumpsys package` for static shared libraries,
+and fails if a name is on one list and not the other. `verifyGetAppName.sh` needs
+the jar at `/data/local/tmp/get_app_name_dex.jar`, keeps the package column as
+`GetAppNameList.txt`, and writes the report to `VerifyReport.txt`.
+
+All of them need `adb` on `PATH` and one device attached.
 
 ## License
 

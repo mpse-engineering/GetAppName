@@ -62,7 +62,7 @@ i=0
 while [ ! -f "$OUT" ]; do
     sleep 0.05
     i=$((i+1))
-    if [ $i -gt 200 ]; then
+    if [ $i -gt 2400 ]; then
         echo "TIMEOUT waiting for $OUT" >&2
         echo "Is com.github.mpseengineering.getappnameservice installed? Did the receiver start?" >&2
         exit 1
