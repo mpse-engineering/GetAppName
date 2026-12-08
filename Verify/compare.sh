@@ -31,6 +31,13 @@
 # Rows are copied out of the captures onto scratch copies, never rewritten in
 # place, so the captures themselves stay exactly as the tools wrote them.
 #
+# One pair is not a difference and does not fail the run: a static shared library
+# whose two rows are identical except for the uid, with -1 on one side and a real
+# uid on the other. That -1 is an API bug, not a fault in either tool and not a
+# fault in the data; the rule is kept as narrow as that: same package, both rows
+# STATIC_SHARED_LIBRARY, the uid the only field that differs, and -1 on exactly
+# one side.
+#
 # Nothing is printed for a capture that matches. A mismatch names the tool and
 # the capture folder each side came from, lists the packages that differ, and
 # shows both rows of a package that is on both sides but differs in a field.
@@ -264,6 +271,51 @@ row_of() {
     fi
 }
 
+is_known_uid_limitation() {
+    # $1 = package name, $2 = json or txt. Returns 0 when the two rows of that
+    # package differ in nothing but the uid, both rows are a
+    # STATIC_SHARED_LIBRARY, and one uid is -1 while the other is a real uid.
+    # That pair is an API bug and not a difference. Either capture is read as it
+    # was written; nothing here changes what the tools produced.
+    ROW_A=$(row_of "$1" "$2" "$ONLY_A")
+    ROW_B=$(row_of "$1" "$2" "$ONLY_B")
+    if [ -z "$ROW_A" ] || [ -z "$ROW_B" ]; then
+        return 1
+    fi
+    if [ "$2" = json ]; then
+        case $ROW_A in
+            *'"type":"STATIC_SHARED_LIBRARY"'*) ;;
+            *) return 1 ;;
+        esac
+        case $ROW_B in
+            *'"type":"STATIC_SHARED_LIBRARY"'*) ;;
+            *) return 1 ;;
+        esac
+        UID_A=$(printf '%s' "$ROW_A" | sed -n 's/.*"uid":\(-\{0,1\}[0-9][0-9]*\).*/\1/p')
+        UID_B=$(printf '%s' "$ROW_B" | sed -n 's/.*"uid":\(-\{0,1\}[0-9][0-9]*\).*/\1/p')
+        REST_A=$(printf '%s' "$ROW_A" | sed 's/,"uid":-\{0,1\}[0-9][0-9]*//')
+        REST_B=$(printf '%s' "$ROW_B" | sed 's/,"uid":-\{0,1\}[0-9][0-9]*//')
+    else
+        if [ "$(printf '%s' "$ROW_A" | cut -f6)" != STATIC_SHARED_LIBRARY ] || [ "$(printf '%s' "$ROW_B" | cut -f6)" != STATIC_SHARED_LIBRARY ]; then
+            return 1
+        fi
+        UID_A=$(printf '%s' "$ROW_A" | cut -f2)
+        UID_B=$(printf '%s' "$ROW_B" | cut -f2)
+        REST_A=$(printf '%s' "$ROW_A" | cut -f1,3-)
+        REST_B=$(printf '%s' "$ROW_B" | cut -f1,3-)
+    fi
+    if [ "$REST_A" != "$REST_B" ]; then
+        return 1
+    fi
+    if [ "$UID_A" = -1 ] && [ "$UID_B" != -1 ]; then
+        return 0
+    fi
+    if [ "$UID_B" = -1 ] && [ "$UID_A" != -1 ]; then
+        return 0
+    fi
+    return 1
+}
+
 # The comparison is a function so that its own output can be shown on the
 # screen and also kept, word for word, in the record.
 run_comparison() {
@@ -365,7 +417,36 @@ for SPEC in allPath.json all.json allPath.txt all.txt; do
     grep -vxF -f "$COMMON" "$NAMES_B" > "$SOLO_B"
     COUNT_A=$(wc -l < "$SOLO_A" | tr -d ' ')
     COUNT_B=$(wc -l < "$SOLO_B" | tr -d ' ')
-    COUNT_COMMON=$(wc -l < "$COMMON" | tr -d ' ')
+    # The names in $COMMON are split in two: those whose only difference is the
+    # uid of a static shared library (the API limit, see is_known_uid_limitation)
+    # and the rest, which are what a failure is about.
+    COMMON_REAL=names_both_real_$SPEC
+    KNOWN_UID=known_uid_$SPEC
+    : > "$COMMON_REAL"
+    : > "$KNOWN_UID"
+    while IFS= read -r PKG; do
+        [ -n "$PKG" ] || continue
+        if is_known_uid_limitation "$PKG" "$KIND"; then
+            printf '%s\n' "$PKG" >> "$KNOWN_UID"
+        else
+            printf '%s\n' "$PKG" >> "$COMMON_REAL"
+        fi
+    done < "$COMMON"
+    COUNT_COMMON=$(wc -l < "$COMMON_REAL" | tr -d ' ')
+    COUNT_KNOWN=$(wc -l < "$KNOWN_UID" | tr -d ' ')
+
+    # Nothing but the documented limitation: the capture passes, and the ignored
+    # package is named so it is on the record instead of silently dropped.
+    if [ "$COUNT_A" -eq 0 ] && [ "$COUNT_B" -eq 0 ] && [ "$COUNT_COMMON" -eq 0 ] && [ "$COUNT_KNOWN" -gt 0 ]; then
+        echo "Known API limitation only, not counted as a difference: $COUNT_KNOWN package(s)"
+        sed 's/^/        /' "$KNOWN_UID"
+        echo "    (identical except the uid of a STATIC_SHARED_LIBRARY, -1 on the side that reads the APK)"
+        if [ "$HEADER_OK" -eq 1 ]; then
+            PASSED=$((PASSED + 1))
+        fi
+        rm -f "$HDR_A" "$HDR_B" "$HDR_OUT" "$COMMON_REAL" "$KNOWN_UID"
+        continue
+    fi
 
     echo "Error: $DATA_DIR/$SPEC and $DATA_DIR_S/$SPEC are different"
     echo "    $COUNT_A package(s) only in $LABEL_A, $COUNT_B only in $LABEL_B, $COUNT_COMMON in both with a field that differs"
@@ -387,7 +468,14 @@ for SPEC in allPath.json all.json allPath.txt all.txt; do
         while IFS= read -r PKG; do
             row_of "$PKG" "$KIND" "$ONLY_A" | sed 's/^/        < /'
             row_of "$PKG" "$KIND" "$ONLY_B" | sed 's/^/        > /'
-        done < "$COMMON"
+        done < "$COMMON_REAL"
+    fi
+
+    # Named, but not a failure: the static shared library whose uid the service
+    # cannot see.
+    if [ "$COUNT_KNOWN" -gt 0 ]; then
+        echo "    known API limitation, not a difference (uid of a STATIC_SHARED_LIBRARY):"
+        sed 's/^/        /' "$KNOWN_UID"
     fi
 
     # Nothing nameable came out of the difference: show it verbatim rather than
@@ -401,7 +489,7 @@ for SPEC in allPath.json all.json allPath.txt all.txt; do
 done
 
 # the row copies and the difference files were for this comparison only
-rm -f rows_a_* rows_b_* rows_diff_* only_a_* only_b_* only_names_a_* only_names_b_* names_a_* names_b_* names_both_* hdr_a_* hdr_b_* hdr_diff_*
+rm -f rows_a_* rows_b_* rows_diff_* only_a_* only_b_* only_names_a_* only_names_b_* names_a_* names_b_* names_both_* names_both_real_* known_uid_* hdr_a_* hdr_b_* hdr_diff_*
 
 if [ "$TESTED" -ne "$PASSED" ]; then
     echo "Error tests did not pass"

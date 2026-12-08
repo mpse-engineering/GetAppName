@@ -526,7 +526,7 @@ public class PackageServiceReceiver extends BroadcastReceiver
 		String thePackageName = aApplicationInfo.packageName;
 		String theFinalLabel = (varLabel != null && varLabel.length() > 0) ? varLabel.toString() : thePackageName;
 		String thePath = aApplicationInfo.sourceDir != null ? aApplicationInfo.sourceDir : "";
-
+		int theUID = aApplicationInfo.uid;
 		String aVersionName = varPackageInfo.versionName;
 
 		if (aVersionName == null)
@@ -547,7 +547,7 @@ public class PackageServiceReceiver extends BroadcastReceiver
 		else
 			theStatus = getPackageStatus(aApplicationInfo, thePackageName);
 
-		return (new Package(thePackageName, theFinalLabel.trim(), theStatus, aVersionName, getAndroidPackageType(varPackageInfo, aApplicationInfo, thePackageName), thePath));
+		return (new Package(theUID, thePackageName, theFinalLabel.trim(), theStatus, aVersionName, getAndroidPackageType(varPackageInfo, aApplicationInfo, thePackageName), thePath));
 	}
 
 	private InstallStatusType getPackageStatus(ApplicationInfo varApplicationInfo, String varPackageName)

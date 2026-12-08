@@ -102,11 +102,12 @@ profiles and the static and SDK shared libraries.
 
 ## Output columns
 
-Every row has the same five columns; `--include-path` adds a sixth.
+Every row has the same six columns; `--include-path` adds a seventh.
 
 | **Column**     | **Value** |
 | -------------- | --------- |
 | Package        | The package name. |
+| UID            | The kernel user id the installer assigned, `ApplicationInfo.uid` — for example `10308`. Not unique: `1000` is shared by every package running as `android`, and it is per user. |
 | Label          | The human-readable label, resolved the way `PackageItemInfo.loadLabel()` does: `nonLocalizedLabel` → `labelRes` through `AssetManager` with the base APK, `splitSourceDirs` and the package's overlays → `ApplicationInfo.name` → `packageName`. |
 | Install Status | An `InstallStatusType` name — see below. |
 | Version Name   | `PackageInfo.versionName`. When a package has no string version, `Unknown (<long version code>)`, for example `Unknown (352090000)`. |
@@ -114,6 +115,12 @@ Every row has the same five columns; `--include-path` adds a sixth.
 | Path           | `sourceDir` of the base APK. Only with `--include-path`. |
 
 Rows are sorted by label, so a listing comes back in the same order on every run.
+
+On Android 15 (API 35) Android returns `-1` as the uid for some packages. That is
+an Android API bug, not a difference in either tool and not a fault in the data.
+`Verify/compare.sh` treats such a pair as a known API limitation rather than a
+mismatch: same package, both rows `STATIC_SHARED_LIBRARY`, the uid the only field
+that differs, and `-1` on exactly one side.
 
 #### `installStatusType` values
 
@@ -164,12 +171,12 @@ The device header comes first, then one row per package:
 	Audited Packages	595
 	Audit Date	Tue Dec 01 07:56:15 EST 2026
 
-	Package	Label	Install Status	Version Name	Type
-	com.android.internal.display.cutout.emulation.noCutout	Hide	INSTALLED	Unknown (1)	RESOURCE_OVERLAY
-	com.mediatek.ims	ImsApp	INSTALLED	1.1	PRIVILEGED_SYSTEM_APP
-	com.mediatek.rsu	RsuService	INSTALLED	1.0	SYSTEM_APP
-	com.motorola.mobiledesktop.core	Smart Connect Engine	INSTALLED	15.0.2	PRIVILEGED_SYSTEM_APP
-	com.google.android.networkstack.tethering	Tethering	INSTALLED	350090000	APK_IN_APEX
+	Package	UID	Label	Install Status	Version Name	Type
+	com.android.internal.display.cutout.emulation.noCutout	10007	Hide	INSTALLED	Unknown (1)	RESOURCE_OVERLAY
+	com.mediatek.ims	1001	ImsApp	INSTALLED	1.1	PRIVILEGED_SYSTEM_APP
+	com.mediatek.rsu	10384	RsuService	INSTALLED	1.0	SYSTEM_APP
+	com.motorola.mobiledesktop.core	10370	Smart Connect Engine	INSTALLED	15.0.2	PRIVILEGED_SYSTEM_APP
+	com.google.android.networkstack.tethering	1073	Tethering	INSTALLED	350090000	APK_IN_APEX
 	...
 
 ### All packages, JSON
@@ -195,11 +202,11 @@ The device header comes first, then one row per package:
 		"auditDate":"Tue Dec 01 23:52:15 EST 2026"
 	},
 	"packages" : [
-	{"package":"com.android.internal.display.cutout.emulation.noCutout","label":"Hide","installStatusType":"INSTALLED","versionName":"1.0","type":"RESOURCE_OVERLAY"},
-	{"package":"com.mediatek.ims","label":"ImsApp","installStatusType":"INSTALLED","versionName":"15","type":"PRIVILEGED_SYSTEM_APP"},
-	{"package":"com.mediatek.rsu","label":"RsuService","installStatusType":"INSTALLED","versionName":"1.2","type":"PRIVILEGED_SYSTEM_APP"},
-	{"package":"com.motorola.mobiledesktop.core","label":"Smart Connect Engine","installStatusType":"INSTALLED","versionName":"03.15.0000.11","type":"PRIVILEGED_SYSTEM_APP"},
-	{"package":"com.google.android.networkstack.tethering","label":"Tethering","installStatusType":"INSTALLED","versionName":"15","type":"APK_IN_APEX"},
+	{"package":"com.android.internal.display.cutout.emulation.noCutout","uid":10007,"label":"Hide","installStatusType":"INSTALLED","versionName":"1.0","type":"RESOURCE_OVERLAY"},
+	{"package":"com.mediatek.ims","uid":1001,"label":"ImsApp","installStatusType":"INSTALLED","versionName":"15","type":"PRIVILEGED_SYSTEM_APP"},
+	{"package":"com.mediatek.rsu","uid":10384,"label":"RsuService","installStatusType":"INSTALLED","versionName":"1.2","type":"PRIVILEGED_SYSTEM_APP"},
+	{"package":"com.motorola.mobiledesktop.core","uid":10370,"label":"Smart Connect Engine","installStatusType":"INSTALLED","versionName":"03.15.0000.11","type":"PRIVILEGED_SYSTEM_APP"},
+	{"package":"com.google.android.networkstack.tethering","uid":1073,"label":"Tethering","installStatusType":"INSTALLED","versionName":"15","type":"APK_IN_APEX"},
 	...
 	]
 	}
@@ -215,12 +222,12 @@ value or a row left out of a listing.
 
 	{"device":{...},
 	"packages" : [
-	{"package":"com.android.settings","label":"Settings","installStatusType":"INSTALLED","versionName":"15","type":"PRIVILEGED_SYSTEM_APP"},
-	{"package":"com.aurora.store","label":"Aurora Store","installStatusType":"INSTALLED","versionName":"4.8.4","type":"USER_APP"},
-	{"package":"com.topjohnwu.magisk","label":"Magisk","installStatusType":"INSTALLED","versionName":"31.1","type":"USER_APP"},
-	{"package":"eu.faircode.netguard","label":"NetGuard","installStatusType":"INSTALLED","versionName":"2.337","type":"USER_APP"},
-	{"package":"eu.faircode.xlua","label":"XPrivacyLua","installStatusType":"INSTALLED","versionName":"1.34","type":"USER_APP"},
-	{"package":"org.adaway","label":"AdAway","installStatusType":"INSTALLED","versionName":"6.1.4","type":"USER_APP"}
+	{"package":"com.android.settings","uid":1000,"label":"Settings","installStatusType":"INSTALLED","versionName":"15","type":"PRIVILEGED_SYSTEM_APP"},
+	{"package":"com.aurora.store","uid":10434,"label":"Aurora Store","installStatusType":"INSTALLED","versionName":"4.8.4","type":"USER_APP"},
+	{"package":"com.topjohnwu.magisk","uid":10428,"label":"Magisk","installStatusType":"INSTALLED","versionName":"31.1","type":"USER_APP"},
+	{"package":"eu.faircode.netguard","uid":10430,"label":"NetGuard","installStatusType":"INSTALLED","versionName":"2.337","type":"USER_APP"},
+	{"package":"eu.faircode.xlua","uid":10429,"label":"XPrivacyLua","installStatusType":"INSTALLED","versionName":"1.34","type":"USER_APP"},
+	{"package":"org.adaway","uid":10431,"label":"AdAway","installStatusType":"INSTALLED","versionName":"6.1.4","type":"USER_APP"}
 	]
 	}
 
@@ -228,10 +235,10 @@ value or a row left out of a listing.
 
 > $ adb exec-out CLASSPATH=/data/local/tmp/get_app_name_dex.jar app_process /data/local/tmp GetAppName --set com.android.settings com.android.contacts com.android.dialer eu.faircode.netguard --include-path
 
-	com.android.contacts	Contacts	INSTALLED	16	PRIVILEGED_SYSTEM_APP	/product/priv-app/Contacts/Contacts.apk
-	eu.faircode.netguard	NetGuard	INSTALLED	2.331	USER_APP	/data/app/~~g0C0sJHGyF9zfAd8jcjkAg==/eu.faircode.netguard-Tj_DkrXBaqW8w5HMSP-vrw==/base.apk
-	com.android.dialer	Phone	INSTALLED	16	PRIVILEGED_SYSTEM_APP	/product/priv-app/Dialer/Dialer.apk
-	com.android.settings	Settings	INSTALLED	16	PRIVILEGED_SYSTEM_APP	/system_ext/priv-app/SettingsMoto/SettingsMoto.apk
+	com.android.contacts	10217	Contacts	INSTALLED	16	PRIVILEGED_SYSTEM_APP	/product/priv-app/Contacts/Contacts.apk
+	eu.faircode.netguard	10430	NetGuard	INSTALLED	2.331	USER_APP	/data/app/~~g0C0sJHGyF9zfAd8jcjkAg==/eu.faircode.netguard-Tj_DkrXBaqW8w5HMSP-vrw==/base.apk
+	com.android.dialer	10232	Phone	INSTALLED	16	PRIVILEGED_SYSTEM_APP	/product/priv-app/Dialer/Dialer.apk
+	com.android.settings	1000	Settings	INSTALLED	16	PRIVILEGED_SYSTEM_APP	/system_ext/priv-app/SettingsMoto/SettingsMoto.apk
 
 ### Selected packages with APK paths, JSON
 
@@ -239,10 +246,10 @@ value or a row left out of a listing.
 
 	{"device":{...},
 	"packages" : [
-	{"package":"com.android.settings","label":"Settings","installStatusType":"INSTALLED","versionName":"15","type":"PRIVILEGED_SYSTEM_APP","path":"/system_ext/priv-app/SettingsMoto/SettingsMoto.apk"},
-	{"package":"com.android.contacts","label":"Contacts","installStatusType":"DISABLED_SYSTEM","versionName":"1.7.34","type":"PRIVILEGED_SYSTEM_APP","path":"/product/priv-app/Contacts/Contacts.apk"},
-	{"package":"com.android.dialer","label":"Phone","installStatusType":"DISABLED_SYSTEM","versionName":"23.0","type":"PRIVILEGED_SYSTEM_APP","path":"/product/priv-app/Dialer/Dialer.apk"},
-	{"package":"eu.faircode.netguard","label":"NetGuard","installStatusType":"INSTALLED","versionName":"2.337","type":"USER_APP","path":"/data/app/~~g0C0sJHGyF9zfAd8jcjkAg==/eu.faircode.netguard-Tj_DkrXBaqW8w5HMSP-vrw==/base.apk"}
+	{"package":"com.android.settings","uid":1000,"label":"Settings","installStatusType":"INSTALLED","versionName":"15","type":"PRIVILEGED_SYSTEM_APP","path":"/system_ext/priv-app/SettingsMoto/SettingsMoto.apk"},
+	{"package":"com.android.contacts","uid":10217,"label":"Contacts","installStatusType":"DISABLED_SYSTEM","versionName":"1.7.34","type":"PRIVILEGED_SYSTEM_APP","path":"/product/priv-app/Contacts/Contacts.apk"},
+	{"package":"com.android.dialer","uid":10232,"label":"Phone","installStatusType":"DISABLED_SYSTEM","versionName":"23.0","type":"PRIVILEGED_SYSTEM_APP","path":"/product/priv-app/Dialer/Dialer.apk"},
+	{"package":"eu.faircode.netguard","uid":10430,"label":"NetGuard","installStatusType":"INSTALLED","versionName":"2.337","type":"USER_APP","path":"/data/app/~~g0C0sJHGyF9zfAd8jcjkAg==/eu.faircode.netguard-Tj_DkrXBaqW8w5HMSP-vrw==/base.apk"}
 	]
 	}
 

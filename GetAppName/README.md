@@ -104,7 +104,7 @@ Without the alias, the same thing spelled out:
 | (none)                   | All installed packages, one TAB row each                           |
 | `--include-uninstalled`  | List every package on the device whatever its installation status: installed, uninstalled, disabled by user, disabled until used, disabled system |
 | `--include-path`         | Append the APK path as the last column                             |
-| `--format-json`          | Emit `{"device":{...},"packages":[{"package":...,"label":...,"installStatusType":...,"versionName":...,"type":...},...]}` instead of TAB rows      |
+| `--format-json`          | Emit `{"device":{...},"packages":[{"package":...,"uid":...,"label":...,"installStatusType":...,"versionName":...,"type":...},...]}` instead of TAB rows      |
 | `--set pkgA pkgB ...`    | Only the listed packages, each looked up with the full mask: every installation type is found, and `--include-uninstalled` changes nothing in set mode |
 
 Plain arguments (without `--set`) are treated as `--set pkgA pkgB ...`. Flags
@@ -114,11 +114,12 @@ package, the same as giving no arguments at all.
 
 ### Columns
 
-Every row has the same five columns; `--include-path` adds a sixth.
+Every row has the same six columns; `--include-path` adds a seventh.
 
 | **Column**     | **Value** |
 | -------------- | --------- |
 | Package        | The package name. |
+| UID            | The kernel user id the installer assigned, `ApplicationInfo.uid` — for example `10308`. Not unique: `1000` is shared by every package running as `android`, and it is per user. |
 | Label          | The human-readable label, resolved the way `PackageItemInfo.loadLabel()` does: `nonLocalizedLabel` → `labelRes` through `AssetManager` with the base APK, `splitSourceDirs` and the package's overlays → `ApplicationInfo.name` → `packageName`. |
 | Install Status | An `InstallStatusType` name — see below. |
 | Version Name   | `PackageInfo.versionName`. When a package has no string version, `Unknown (<long version code>)`, for example `Unknown (352090000)`. |
@@ -127,6 +128,12 @@ Every row has the same five columns; `--include-path` adds a sixth.
 
 Rows are sorted by label. `--set` is the exception: it returns the packages in
 the order you named them.
+
+On Android 15 (API 35) Android returns `-1` as the uid for some packages. That is
+an Android API bug, not a difference in either tool and not a fault in the data.
+`Verify/compare.sh` treats such a pair as a known API limitation rather than a
+mismatch: same package, both rows `STATIC_SHARED_LIBRARY`, the uid the only field
+that differs, and `-1` on exactly one side.
 
 The query behind `--include-uninstalled` is `UNINSTALLED_PACKAGES_MASK`. Besides
 uninstalled, disabled and disabled-until-used packages it ORs `MATCH_ALL`,
@@ -182,19 +189,19 @@ TAB-delimited (default), device header first:
 	Audited Packages	595
 	Audit Date	Tue Dec 01 07:56:15 EST 2026
 
-	Package	Label	Install Status	Version Name	Type
-	com.android.chrome	Chrome	INSTALLED	141.0.7390.78	UPDATED_SYSTEM_APP
-	com.android.settings	Settings	INSTALLED	16	SYSTEM_APP
+	Package	UID	Label	Install Status	Version Name	Type
+	com.android.chrome	10308	Chrome	INSTALLED	141.0.7390.78	UPDATED_SYSTEM_APP
+	com.android.settings	1000	Settings	INSTALLED	16	SYSTEM_APP
 
 With `--include-path` the APK path is appended:
 
-	com.android.settings	Settings	INSTALLED	16	SYSTEM_APP	/system/priv-app/Settings/Settings.apk
+	com.android.settings	1000	Settings	INSTALLED	16	SYSTEM_APP	/system/priv-app/Settings/Settings.apk
 
 Every row carries its status after the label. With `--include-uninstalled` the list
 is every package on the device, whatever its installation status:
 
-	com.android.chrome	Chrome	DISABLED_SYSTEM	141.0.7390.78	UPDATED_SYSTEM_APP
-	com.android.settings	Settings	INSTALLED	16	SYSTEM_APP
+	com.android.chrome	10308	Chrome	DISABLED_SYSTEM	141.0.7390.78	UPDATED_SYSTEM_APP
+	com.android.settings	1000	Settings	INSTALLED	16	SYSTEM_APP
 
 Status is an `InstallStatusType` name: `INSTALLED`, `UNINSTALLED`,
 `DISABLED_BY_USER`, `DISABLED_UNTIL_USED`, `DISABLED_SYSTEM`. The status column is
@@ -234,18 +241,18 @@ With `--format-json` (RFC 8259, so it pipes straight into `jq`):
 		"auditDate":"Tue Dec 01 23:52:15 EST 2026"
 	},
 	"packages" : [
-	{"package":"com.android.chrome","label":"Chrome","installStatusType":"INSTALLED","versionName":"127.0.6533.103","type":"SYSTEM_APP"},
-	{"package":"com.android.settings","label":"Settings","installStatusType":"INSTALLED","versionName":"15","type":"PRIVILEGED_SYSTEM_APP"}
+	{"package":"com.android.chrome","uid":10308,"label":"Chrome","installStatusType":"INSTALLED","versionName":"127.0.6533.103","type":"SYSTEM_APP"},
+	{"package":"com.android.settings","uid":1000,"label":"Settings","installStatusType":"INSTALLED","versionName":"15","type":"PRIVILEGED_SYSTEM_APP"}
 	]
 	}
 
-`"installStatusType"` (an `InstallStatusType` name), `"versionName"` and
+`"uid"`, `"installStatusType"` (an `InstallStatusType` name), `"versionName"` and
 `"type"` are on every row, with or without `--include-uninstalled`. `"path"` is
 added last when `--include-path` is given:
 
 	{"device":{...},
 	"packages" : [
-	{"package":"com.android.settings","label":"Settings","installStatusType":"INSTALLED","versionName":"15","type":"PRIVILEGED_SYSTEM_APP","path":"/system_ext/priv-app/SettingsMoto/SettingsMoto.apk"}
+	{"package":"com.android.settings","uid":1000,"label":"Settings","installStatusType":"INSTALLED","versionName":"15","type":"PRIVILEGED_SYSTEM_APP","path":"/system_ext/priv-app/SettingsMoto/SettingsMoto.apk"}
 	]}
 
 ### Calling the DEX directly

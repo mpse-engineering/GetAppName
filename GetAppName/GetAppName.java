@@ -43,7 +43,7 @@ import java.util.Map;
  */
 public class GetAppName
 {
-	public static final String VERSION = "1.1";
+	public static final String VERSION = "1.2";
 
 	private static final int MATCH_INSTANT = 0x00800000;
 	private static final int MATCH_STATIC_SHARED_AND_SDK_LIBRARIES = 0x04000000;
@@ -133,6 +133,7 @@ public class GetAppName
 	// ApplicationIn
 	private static Class<?> oPackageInfo;
 	private static Field oFieldApplicationInfoPackageName; // ApplicationInfo.packageName
+	private static Field oFieldApplicationInfoUID; // ApplicationInfo.uid
 	private static Field oFieldApplicationInfoName; // ApplicationInfo.name
 	private static Field oFieldApplicationInfoNonLocalizedLabel; // ApplicationInfo.nonLocalizedLabel
 	private static Field oFieldApplicationInfoLabelRes; // ApplicationInfo.labelRes
@@ -382,6 +383,8 @@ public class GetAppName
 		Class<?> tmpClassApplicationInfo = Class.forName("android.content.pm.ApplicationInfo");
 		oFieldApplicationInfoPackageName = tmpClassApplicationInfo.getField("packageName");
 		oFieldApplicationInfoPackageName.setAccessible(true);
+		oFieldApplicationInfoUID = tmpClassApplicationInfo.getField("uid");
+		oFieldApplicationInfoUID.setAccessible(true);
 		oFieldApplicationInfoName = tmpClassApplicationInfo.getField("name");
 		oFieldApplicationInfoName.setAccessible(true);
 		oFieldApplicationInfoNonLocalizedLabel = tmpClassApplicationInfo.getField("nonLocalizedLabel");
@@ -910,6 +913,7 @@ public class GetAppName
 	{
 		Object theApplicationInfo = oFieldPackageInfoApplicationInfo.get(varPackageInfoObject);
 		String thePackageName = (String) oFieldApplicationInfoPackageName.get(theApplicationInfo);
+		int theUID = (int) oFieldApplicationInfoUID.get(theApplicationInfo);
 
 		CharSequence aLabel = (CharSequence) oFieldApplicationInfoNonLocalizedLabel.get(theApplicationInfo);
 		InstallStatusType theStatus = getPackageStatus(varPackageManager, theApplicationInfo, thePackageName, varBuildversionSDK);
@@ -1001,7 +1005,7 @@ public class GetAppName
 			aVersionName = "Unknown (" + versionCode + ")";
 		}
 
-		return (new Package(thePackageName, theFinalLabel.trim(), theStatus, aVersionName, getAndroidPackageType(varPackageInfoObject, theApplicationInfo, thePackageName), thePath));
+		return (new Package(theUID, thePackageName, theFinalLabel.trim(), theStatus, aVersionName, getAndroidPackageType(varPackageInfoObject, theApplicationInfo, thePackageName), thePath));
 	}
 
 	private static InstallStatusType getPackageStatus(Object varPackageManager, Object varApplicationInfo, String varPackageName, int varBuildversionSDK) throws ReflectiveOperationException

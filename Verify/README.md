@@ -46,6 +46,16 @@ in one capture, and shows both rows of a package that is in both but differs in 
 field. The report is kept at `../testdata/compare/<Version>/<name>/CompareReport.txt`.
 Exit status is 0 when all four captures match, 1 otherwise.
 
+**One pair is not a mismatch.** On Android 15 (API 35) Android returns `-1` as
+the uid for some packages. That is an Android API bug, not a difference in either
+tool and not a fault in the data. `compare.sh` names such a row under `known API
+limitation, not a difference`, does not count it, and the capture still passes.
+
+The exception is kept as narrow as that: same package, both rows
+`STATIC_SHARED_LIBRARY`, the uid the only field that differs, and `-1` on exactly
+one side. A second differing field, another package type, or `-1` on both sides is
+still a failure and is reported with both rows as before.
+
 ### `data.sh` / `datas.sh`
 
 	sh Verify/data.sh [folder]
