@@ -64,6 +64,7 @@ public class PackageServiceReceiver extends BroadcastReceiver
 	public static final int MATCH_DIRECT_BOOT_AWARE = 0x00080000;
 	public static final int MATCH_APEX = 0x40000000;
 	private static final int GET_SHARED_LIBRARY_FILES = 0x00000400;
+	private static final int GET_PERMISSIONS = 0x00001000;
 	// DO NOT INCLUDE
 	// MATCH_ANY_USER is an internal/system-level flag introduced to address cross-user package querying issues.
 	// Its purpose is to allow querying packages installed by any user, not just the current user.
@@ -79,7 +80,7 @@ public class PackageServiceReceiver extends BroadcastReceiver
 					// | MATCH_INSTANT // not permanent, these are temporary, lightweight app modules
 					| MATCH_STATIC_SHARED_AND_SDK_LIBRARIES //
 					| MATCH_CLONE_PROFILE//
-	;
+					| GET_PERMISSIONS;
 
 	private static final long UNINSTALLED_PACKAGES_MASK = //
 			(long) GET_SHARED_LIBRARY_FILES//
@@ -95,7 +96,8 @@ public class PackageServiceReceiver extends BroadcastReceiver
 					| MATCH_HIDDEN_UNTIL_INSTALLED_COMPONENTS//
 					| MATCH_ARCHIVED_PACKAGES //
 					| MATCH_QUARANTINED_COMPONENTS //
-					| MATCH_CLONE_PROFILE;
+					| MATCH_CLONE_PROFILE//
+					| GET_PERMISSIONS;
 
 	private PackageManager oPackageManager;
 	private Set<String> oSystemSharedLibraryNames;
@@ -107,6 +109,7 @@ public class PackageServiceReceiver extends BroadcastReceiver
 	{
 		final boolean isIncludeUninstalled = varIntent.getBooleanExtra("include_uninstalled", false);
 		final boolean isIncludePath = varIntent.getBooleanExtra("include_path", false);
+		final boolean isIncludePermissions = varIntent.getBooleanExtra("include_permissions", false);
 		final boolean isFormatJson = varIntent.getBooleanExtra("format_json", false);
 		final String aFilePrefix = varIntent.getStringExtra("file_prefix");
 		final String theFileName = ((aFilePrefix == null) ? "package_service.txt" : aFilePrefix + "_package_service.txt");
@@ -165,11 +168,11 @@ public class PackageServiceReceiver extends BroadcastReceiver
 					{
 						try
 						{
-							PackageInfo aPackageInfo = getPackageInfo(aPackage, PackageManager.MATCH_UNINSTALLED_PACKAGES);
+							PackageInfo aPackageInfo = getPackageInfo(aPackage, UNINSTALLED_PACKAGES_MASK);
 							if (aPackageInfo != null)
 							{
 								CharSequence aLabel = oPackageManager.getApplicationLabel(aPackageInfo.applicationInfo);
-								thePackages.add(getPackage(aPackageInfo, aLabel, isIncludePath, isFormatJson));
+								thePackages.add(getPackage(aPackageInfo, aLabel, isIncludePath, isIncludePermissions, isFormatJson));
 							}
 							else
 								Log.w(LOG_TAG, "Not found: " + aPackage);
@@ -194,7 +197,7 @@ public class PackageServiceReceiver extends BroadcastReceiver
 					for (PackageInfo anPackageInfo : tmpAppsList)
 					{
 						CharSequence tmpLabel = oPackageManager.getApplicationLabel(anPackageInfo.applicationInfo);
-						thePackages.add(getPackage(anPackageInfo, tmpLabel, isIncludePath, isFormatJson));
+						thePackages.add(getPackage(anPackageInfo, tmpLabel, isIncludePath, isIncludePermissions, isFormatJson));
 					}
 					Collections.sort(thePackages);
 
@@ -211,7 +214,7 @@ public class PackageServiceReceiver extends BroadcastReceiver
 
 					for (int aRowIndex = 0; aRowIndex < thePackages.size(); aRowIndex++)
 					{
-						aBuffer.append(thePackages.get(aRowIndex).toJSON(isIncludePath));
+						aBuffer.append(thePackages.get(aRowIndex).toJSON(isIncludePath, isIncludePermissions));
 						if (aRowIndex != thePackages.size() - 1)
 							aBuffer.append(',').append(TextUtility.NL);
 						else
@@ -225,9 +228,9 @@ public class PackageServiceReceiver extends BroadcastReceiver
 				else
 				{
 					aBuffer.append(DeviceInfo.toText(thePackages.size(), Build.VERSION.SDK_INT, Build.VERSION.RELEASE, anAuditType)).append(TextUtility.NL);
-					aBuffer.append(Package.headerTabDelimited(isIncludePath)).append(TextUtility.NL);
+					aBuffer.append(Package.headerTabDelimited(isIncludePath, isIncludePermissions)).append(TextUtility.NL);
 					for (Package aPackage : thePackages)
-						aBuffer.append(aPackage.toTabDelimited(isIncludePath)).append(TextUtility.NL);
+						aBuffer.append(aPackage.toTabDelimited(isIncludePath, isIncludePermissions)).append(TextUtility.NL);
 				}
 
 				File theOutputFile = new File(varContext.getExternalFilesDir(null), theFileName);
@@ -519,13 +522,18 @@ public class PackageServiceReceiver extends BroadcastReceiver
 	}
 
 	@SuppressWarnings("deprecation")
-	private Package getPackage(PackageInfo varPackageInfo, CharSequence varLabel, boolean varIsIncludePath, boolean varIsFormatJson)
+	private Package getPackage(PackageInfo varPackageInfo, CharSequence varLabel, boolean varIsIncludePath, boolean varIsIncludePermissions, boolean varIsFormatJson)
 	{
 		ApplicationInfo aApplicationInfo = varPackageInfo.applicationInfo;
 
 		String thePackageName = aApplicationInfo.packageName;
 		String theFinalLabel = (varLabel != null && varLabel.length() > 0) ? varLabel.toString() : thePackageName;
 		String thePath = aApplicationInfo.sourceDir != null ? aApplicationInfo.sourceDir : "";
+
+		String[] thePermissions = null;
+		if (varIsIncludePermissions)
+			thePermissions = varPackageInfo.requestedPermissions;
+
 		int theUID = aApplicationInfo.uid;
 		String aVersionName = varPackageInfo.versionName;
 
@@ -547,7 +555,7 @@ public class PackageServiceReceiver extends BroadcastReceiver
 		else
 			theStatus = getPackageStatus(aApplicationInfo, thePackageName);
 
-		return (new Package(theUID, thePackageName, theFinalLabel.trim(), theStatus, aVersionName, getAndroidPackageType(varPackageInfo, aApplicationInfo, thePackageName), thePath));
+		return (new Package(theUID, thePackageName, theFinalLabel.trim(), theStatus, aVersionName, getAndroidPackageType(varPackageInfo, aApplicationInfo, thePackageName), thePath, thePermissions));
 	}
 
 	private InstallStatusType getPackageStatus(ApplicationInfo varApplicationInfo, String varPackageName)

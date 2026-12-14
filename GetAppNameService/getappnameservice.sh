@@ -24,6 +24,10 @@ while [ $# -gt 0 ]; do
             EXTRAS="$EXTRAS --ez include_path true"
             shift
             ;;
+        --include-permissions)
+            EXTRAS="$EXTRAS --ez include_permissions true"
+            shift
+            ;;
         --format-json)
             EXTRAS="$EXTRAS --ez format_json true"
             shift

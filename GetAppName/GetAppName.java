@@ -16,13 +16,14 @@ import java.util.Map;
  * 
  * <pre>
   Usage:
-    GetAppName [--include-uninstalled] [--include-path] [--format-json]
+    GetAppName [--include-uninstalled] [--include-path] [--include-permissions] [--format-json]
                [--set pkgA pkgB ...]
                [pkgC pkgD ...]            (plain args = same as --set)
  
     No --set / no plain args  -> all installed packages
     --set pkgA pkgB           -> only those packages (--include-uninstalled ignored)
     --include-path            -> append APK path, TAB separated (or 'path' key in JSON)
+    --include-permissions     -> append APK permissions, TAB separated (or 'permissions' key in JSON)
     --format-json             -> [{'package':'..','label':'..'}, ...]
  * 
  * </pre>
@@ -43,7 +44,7 @@ import java.util.Map;
  */
 public class GetAppName
 {
-	public static final String VERSION = "1.2";
+	public static final String VERSION = "1.3";
 
 	private static final int MATCH_INSTANT = 0x00800000;
 	private static final int MATCH_STATIC_SHARED_AND_SDK_LIBRARIES = 0x04000000;
@@ -59,6 +60,7 @@ public class GetAppName
 	private static final int MATCH_DIRECT_BOOT_AWARE = 0x00080000;
 	private static final int MATCH_APEX = 0x40000000;
 	private static final int GET_SHARED_LIBRARY_FILES = 0x00000400;
+	private static final int GET_PERMISSIONS = 0x00001000;
 	// Note: DO NOT INCLUDE MATCH_ANY_USER is an internal/system-level flag introduced to address cross-user package querying
 	// issues.
 	// Its purpose is to allow querying packages installed by any user, not just the current user.
@@ -74,6 +76,7 @@ public class GetAppName
 					// | MATCH_INSTANT // not permanent, these are temporary, lightweight app modules
 					| MATCH_STATIC_SHARED_AND_SDK_LIBRARIES //
 					| MATCH_CLONE_PROFILE//
+					| GET_PERMISSIONS//
 	;
 
 	private static final long UNINSTALLED_PACKAGES_MASK = //
@@ -90,7 +93,8 @@ public class GetAppName
 					| MATCH_HIDDEN_UNTIL_INSTALLED_COMPONENTS//
 					| MATCH_ARCHIVED_PACKAGES //
 					| MATCH_QUARANTINED_COMPONENTS //
-					| MATCH_CLONE_PROFILE;
+					| MATCH_CLONE_PROFILE//
+					| GET_PERMISSIONS;
 
 	private static final int ICE_CREAM_SANDWICH = 14; // Android 4.0
 	private static final int JELLY_BEAN_MR1 = 17; // Android 4.2
@@ -134,6 +138,7 @@ public class GetAppName
 	private static Class<?> oPackageInfo;
 	private static Field oFieldApplicationInfoPackageName; // ApplicationInfo.packageName
 	private static Field oFieldApplicationInfoUID; // ApplicationInfo.uid
+	private static Field oFieldPackageInfoRequestedPermissions; // ApplicationInfo.requestedPermissions
 	private static Field oFieldApplicationInfoName; // ApplicationInfo.name
 	private static Field oFieldApplicationInfoNonLocalizedLabel; // ApplicationInfo.nonLocalizedLabel
 	private static Field oFieldApplicationInfoLabelRes; // ApplicationInfo.labelRes
@@ -200,6 +205,7 @@ public class GetAppName
 	{
 		boolean isIncludeUninstalled = false;
 		boolean isIncludePath = false;
+		boolean isIncludePermissions = false;
 		boolean isFormatJson = false;
 
 		// --set is optional
@@ -213,6 +219,8 @@ public class GetAppName
 				isIncludeUninstalled = true;
 			else if ("--include-path".equals(anArgument))
 				isIncludePath = true;
+			else if ("--include-permissions".equals(anArgument))
+				isIncludePermissions = true;
 			else if ("--format-json".equals(anArgument))
 				isFormatJson = true;
 			else if ("--set".equals(anArgument))
@@ -277,7 +285,7 @@ public class GetAppName
 					if (tmpPackageInfoList != null)
 					{
 						for (Object aPackageInfo : tmpPackageInfoList)
-							thePackages.add(getPackage(thePMInstance, aPackageInfo, isIncludePath, oVersionSDK));
+							thePackages.add(getPackage(thePMInstance, aPackageInfo, isIncludePath, isIncludePermissions, oVersionSDK));
 						Collections.sort(thePackages);
 					}
 				}
@@ -304,7 +312,7 @@ public class GetAppName
 						Object thePackageInfoObject = oMethodIPackageManagerGetPackageInfo.invoke(thePMInstance, tmpAppInfoInvokeArgs);
 
 						if (thePackageInfoObject != null)
-							thePackages.add(getPackage(thePMInstance, thePackageInfoObject, isIncludePath, oVersionSDK));
+							thePackages.add(getPackage(thePMInstance, thePackageInfoObject, isIncludePath, isIncludePermissions, oVersionSDK));
 
 					}
 					catch (Exception e)
@@ -322,7 +330,7 @@ public class GetAppName
 				System.out.println("\"packages\": [");
 				for (int aRowIndex = 0; aRowIndex < thePackages.size(); aRowIndex++)
 				{
-					System.out.print(thePackages.get(aRowIndex).toJSON(isIncludePath));
+					System.out.print(thePackages.get(aRowIndex).toJSON(isIncludePath, isIncludePermissions));
 					if (aRowIndex != thePackages.size() - 1)
 						System.out.println(',');
 					else
@@ -336,9 +344,9 @@ public class GetAppName
 			{
 
 				System.out.println(DeviceInfo.toText(thePackages.size(), oVersionSDK, oAndroidVersion, anAuditType));
-				System.out.println(Package.headerTabDelimited(isIncludePath));
+				System.out.println(Package.headerTabDelimited(isIncludePath, isIncludePermissions));
 				for (Package aPackage : thePackages)
-					System.out.println(aPackage.toTabDelimited(isIncludePath));
+					System.out.println(aPackage.toTabDelimited(isIncludePath, isIncludePermissions));
 			}
 
 		}
@@ -370,7 +378,8 @@ public class GetAppName
 		oFieldPackageInfoApplicationInfo.setAccessible(true);// Protects against future visibility changes
 		oFieldPackageInfoVersionCode = oPackageInfo.getField("versionCode");
 		oFieldPackageInfoVersionCode.setAccessible(true);// Protects against future visibility changes
-
+		oFieldPackageInfoRequestedPermissions = oPackageInfo.getField("requestedPermissions");
+		oFieldPackageInfoRequestedPermissions.setAccessible(true);
 		if (oVersionSDK >= LOLLIPOP)
 		{
 			oFieldPackageInfoOverlayTarget = oPackageInfo.getDeclaredField("overlayTarget");
@@ -909,11 +918,14 @@ public class GetAppName
 	 * @return
 	 * @throws Exception
 	 */
-	private static Package getPackage(Object varPackageManager, Object varPackageInfoObject, boolean varIsIncludePath, int varBuildversionSDK) throws Exception
+	private static Package getPackage(Object varPackageManager, Object varPackageInfoObject, boolean varIsIncludePath, boolean varIsIncludePermissions, int varBuildversionSDK) throws Exception
 	{
 		Object theApplicationInfo = oFieldPackageInfoApplicationInfo.get(varPackageInfoObject);
 		String thePackageName = (String) oFieldApplicationInfoPackageName.get(theApplicationInfo);
 		int theUID = (int) oFieldApplicationInfoUID.get(theApplicationInfo);
+		String[] thePermissions = null;
+		if (varIsIncludePermissions)
+			thePermissions = (String[]) oFieldPackageInfoRequestedPermissions.get(varPackageInfoObject);
 
 		CharSequence aLabel = (CharSequence) oFieldApplicationInfoNonLocalizedLabel.get(theApplicationInfo);
 		InstallStatusType theStatus = getPackageStatus(varPackageManager, theApplicationInfo, thePackageName, varBuildversionSDK);
@@ -1005,7 +1017,7 @@ public class GetAppName
 			aVersionName = "Unknown (" + versionCode + ")";
 		}
 
-		return (new Package(theUID, thePackageName, theFinalLabel.trim(), theStatus, aVersionName, getAndroidPackageType(varPackageInfoObject, theApplicationInfo, thePackageName), thePath));
+		return (new Package(theUID, thePackageName, theFinalLabel.trim(), theStatus, aVersionName, getAndroidPackageType(varPackageInfoObject, theApplicationInfo, thePackageName), thePath, thePermissions));
 	}
 
 	private static InstallStatusType getPackageStatus(Object varPackageManager, Object varApplicationInfo, String varPackageName, int varBuildversionSDK) throws ReflectiveOperationException

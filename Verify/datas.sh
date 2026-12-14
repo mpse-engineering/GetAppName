@@ -36,10 +36,10 @@ echo "Data Dir       : $DATA_DIR"
 mkdir -p "$DATA_DIR"
 
 
-time adb exec-out /data/local/tmp/getappnameservice.sh    --include-path --include-uninstalled   --format-json > $DATA_DIR/allPath.json
-time adb exec-out /data/local/tmp/getappnameservice.sh     --include-uninstalled   --format-json > $DATA_DIR/all.json
+time adb exec-out /data/local/tmp/getappnameservice.sh    --include-path --include-uninstalled --include-permissions --format-json > $DATA_DIR/allPath.json
+time adb exec-out /data/local/tmp/getappnameservice.sh     --include-uninstalled --include-permissions --format-json > $DATA_DIR/all.json
 
-time adb exec-out /data/local/tmp/getappnameservice.sh    --include-path --include-uninstalled  > $DATA_DIR/allPath.txt
-time adb exec-out /data/local/tmp/getappnameservice.sh     --include-uninstalled > $DATA_DIR/all.txt
+time adb exec-out /data/local/tmp/getappnameservice.sh    --include-path --include-uninstalled --include-permissions  > $DATA_DIR/allPath.txt
+time adb exec-out /data/local/tmp/getappnameservice.sh     --include-uninstalled --include-permissions > $DATA_DIR/all.txt
 
 

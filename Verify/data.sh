@@ -37,11 +37,11 @@ echo "Data Dir       : $DATA_DIR"
 
 mkdir -p "$DATA_DIR"
 
-time $ALIAS_GETAPPNAME   --include-path --include-uninstalled   --format-json > $DATA_DIR/allPath.json
-time $ALIAS_GETAPPNAME    --include-uninstalled   --format-json > $DATA_DIR/all.json
+time $ALIAS_GETAPPNAME   --include-path --include-uninstalled --include-permissions --format-json > $DATA_DIR/allPath.json
+time $ALIAS_GETAPPNAME    --include-uninstalled --include-permissions --format-json > $DATA_DIR/all.json
 
-time $ALIAS_GETAPPNAME   --include-path --include-uninstalled  > $DATA_DIR/allPath.txt
-time $ALIAS_GETAPPNAME    --include-uninstalled > $DATA_DIR/all.txt
+time $ALIAS_GETAPPNAME   --include-path --include-uninstalled --include-permissions  > $DATA_DIR/allPath.txt
+time $ALIAS_GETAPPNAME    --include-uninstalled --include-permissions > $DATA_DIR/all.txt
 
 
 

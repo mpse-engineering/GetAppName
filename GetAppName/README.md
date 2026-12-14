@@ -82,6 +82,8 @@ skip the long form:
 	getappname
 	# append the APK path as a sixth column
 	getappname --include-path
+	# append the requested permissions after the path
+	getappname --include-path --include-permissions
 	# JSON-style output
 	getappname --format-json
 	# JSON with path
@@ -104,6 +106,7 @@ Without the alias, the same thing spelled out:
 | (none)                   | All installed packages, one TAB row each                           |
 | `--include-uninstalled`  | List every package on the device whatever its installation status: installed, uninstalled, disabled by user, disabled until used, disabled system |
 | `--include-path`         | Append the APK path as the last column                             |
+| `--include-permissions`  | Append the requested permissions as the last column                |
 | `--format-json`          | Emit `{"device":{...},"packages":[{"package":...,"uid":...,"label":...,"installStatusType":...,"versionName":...,"type":...},...]}` instead of TAB rows      |
 | `--set pkgA pkgB ...`    | Only the listed packages, each looked up with the full mask: every installation type is found, and `--include-uninstalled` changes nothing in set mode |
 
@@ -114,7 +117,9 @@ package, the same as giving no arguments at all.
 
 ### Columns
 
-Every row has the same six columns; `--include-path` adds a seventh.
+Every row has the same six columns. `--include-path` adds a `Path` column and
+`--include-permissions` adds a `Permissions` column after it, so a row has six,
+seven or eight columns.
 
 | **Column**     | **Value** |
 | -------------- | --------- |
@@ -125,6 +130,7 @@ Every row has the same six columns; `--include-path` adds a seventh.
 | Version Name   | `PackageInfo.versionName`. When a package has no string version, `Unknown (<long version code>)`, for example `Unknown (352090000)`. |
 | Type           | An `AndroidPackageType` name — see below. |
 | Path           | `sourceDir` of the base APK. Only with `--include-path`. |
+| Permissions    | The permissions the package requests, `PackageInfo.requestedPermissions`, in one cell separated by `", "` — for example `android.permission.INTERNET, android.permission.ACCESS_NETWORK_STATE`. Empty when the package requests none. Only with `--include-permissions`. |
 
 Rows are sorted by label. `--set` is the exception: it returns the packages in
 the order you named them.
@@ -140,9 +146,10 @@ uninstalled, disabled and disabled-until-used packages it ORs `MATCH_ALL`,
 `MATCH_APEX`, `MATCH_INSTANT`, `MATCH_HIDDEN_UNTIL_INSTALLED_COMPONENTS`,
 `MATCH_ARCHIVED_PACKAGES`, `MATCH_QUARANTINED_COMPONENTS`,
 `MATCH_CLONE_PROFILE`, `MATCH_STATIC_SHARED_AND_SDK_LIBRARIES`,
-`GET_SHARED_LIBRARY_FILES` and the two direct-boot flags, so nothing this user's
-package manager knows about is left out. `MATCH_ANY_USER` is deliberately not
-included: it needs `INTERACT_ACROSS_USERS`, a signature permission.
+`GET_SHARED_LIBRARY_FILES`, `GET_PERMISSIONS` and the two direct-boot flags, so
+nothing this user's package manager knows about is left out. `MATCH_ANY_USER` is
+deliberately not included: it needs `INTERACT_ACROSS_USERS`, a signature
+permission.
 
 #### `installStatusType` values
 
@@ -184,7 +191,7 @@ TAB-delimited (default), device header first:
 	Android API	36
 	Android Version	Android 16
 	Auditor	GetAppName
-	Auditor Version	1.1
+	Auditor Version	1.3
 	Audit Type	Full, Including uninstalled
 	Audited Packages	595
 	Audit Date	Tue Dec 01 07:56:15 EST 2026
@@ -234,7 +241,7 @@ With `--format-json` (RFC 8259, so it pipes straight into `jq`):
 	,
 		"androidVersion":"Android 15",
 		"auditor":"GetAppName",
-		"auditorVersion":"1.1",
+		"auditorVersion":"1.3",
 		"auditType":"Full, Including uninstalled",
 		"auditedPackages":526
 	,
@@ -248,7 +255,9 @@ With `--format-json` (RFC 8259, so it pipes straight into `jq`):
 
 `"uid"`, `"installStatusType"` (an `InstallStatusType` name), `"versionName"` and
 `"type"` are on every row, with or without `--include-uninstalled`. `"path"` is
-added last when `--include-path` is given:
+added when `--include-path` is given and `"permissions"` when
+`--include-permissions` is given; with both, `"path"` comes first and
+`"permissions"` last:
 
 	{"device":{...},
 	"packages" : [

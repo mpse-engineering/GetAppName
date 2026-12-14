@@ -293,8 +293,12 @@ is_known_uid_limitation() {
         esac
         UID_A=$(printf '%s' "$ROW_A" | sed -n 's/.*"uid":\(-\{0,1\}[0-9][0-9]*\).*/\1/p')
         UID_B=$(printf '%s' "$ROW_B" | sed -n 's/.*"uid":\(-\{0,1\}[0-9][0-9]*\).*/\1/p')
-        REST_A=$(printf '%s' "$ROW_A" | sed 's/,"uid":-\{0,1\}[0-9][0-9]*//')
-        REST_B=$(printf '%s' "$ROW_B" | sed 's/,"uid":-\{0,1\}[0-9][0-9]*//')
+        # The json row writes the keys as ", "key":value", so the blanks
+        # around the uid are part of the row and are taken out with it. Without
+        # that, removing the comma and the key left the blanks behind, the two
+        # rows still differed and the one pair this rule exists for never passed.
+        REST_A=$(printf '%s' "$ROW_A" | sed 's/,[[:blank:]]*"uid":[[:blank:]]*-\{0,1\}[0-9][0-9]*//')
+        REST_B=$(printf '%s' "$ROW_B" | sed 's/,[[:blank:]]*"uid":[[:blank:]]*-\{0,1\}[0-9][0-9]*//')
     else
         if [ "$(printf '%s' "$ROW_A" | cut -f6)" != STATIC_SHARED_LIBRARY ] || [ "$(printf '%s' "$ROW_B" | cut -f6)" != STATIC_SHARED_LIBRARY ]; then
             return 1
@@ -520,10 +524,10 @@ cat "$LOG"
     echo "  GetAppNameService : $DATA_DIR_S"
     for SPEC in allPath.json all.json allPath.txt all.txt; do
         case $SPEC in
-            allPath.json) WHAT="json, device header, package, label, install status, version name, type, path" ;;
-            all.json)     WHAT="json, device header, package, label, install status, version name, type" ;;
-            allPath.txt)  WHAT="txt, device header, package, label, install status, version name, type, path (tab separated)" ;;
-            *)            WHAT="txt, device header, package, label, install status, version name, type (tab separated)" ;;
+            allPath.json) WHAT="json, device header, package, uid, label, install status, version name, type, path, permissions" ;;
+            all.json)     WHAT="json, device header, package, uid, label, install status, version name, type, permissions" ;;
+            allPath.txt)  WHAT="txt, device header, package, uid, label, install status, version name, type, path, permissions (tab separated)" ;;
+            *)            WHAT="txt, device header, package, uid, label, install status, version name, type, permissions (tab separated)" ;;
         esac
         SIZE_A=$(wc -c < "$DATA_DIR/$SPEC" | tr -d ' ')
         SIZE_B=$(wc -c < "$DATA_DIR_S/$SPEC" | tr -d ' ')

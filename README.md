@@ -82,6 +82,7 @@ then use it as
 
 	  --include-uninstalled   every package on the device, whatever its installation status
 	  --include-path          append APK path, TAB-separated
+	  --include-permissions   append the requested permissions, TAB-separated
 	  --format-json           emit {"device":{...},"packages":[...]} instead of TAB rows
 	  --set pkgA pkgB ...     explicit package list; every installation type is looked up
 
@@ -102,7 +103,9 @@ profiles and the static and SDK shared libraries.
 
 ## Output columns
 
-Every row has the same six columns; `--include-path` adds a seventh.
+Every row has the same six columns. `--include-path` adds a `Path` column and
+`--include-permissions` adds a `Permissions` column after it, so a row has six,
+seven or eight columns.
 
 | **Column**     | **Value** |
 | -------------- | --------- |
@@ -113,6 +116,7 @@ Every row has the same six columns; `--include-path` adds a seventh.
 | Version Name   | `PackageInfo.versionName`. When a package has no string version, `Unknown (<long version code>)`, for example `Unknown (352090000)`. |
 | Type           | An `AndroidPackageType` name — see below. |
 | Path           | `sourceDir` of the base APK. Only with `--include-path`. |
+| Permissions    | The permissions the package requests, `PackageInfo.requestedPermissions`, in one cell separated by `", "` — for example `android.permission.INTERNET, android.permission.ACCESS_NETWORK_STATE`. Empty when the package requests none. Only with `--include-permissions`. |
 
 Rows are sorted by label, so a listing comes back in the same order on every run.
 
@@ -166,7 +170,7 @@ The device header comes first, then one row per package:
 	Android API	36
 	Android Version	Android 16
 	Auditor	GetAppName
-	Auditor Version	1.1
+	Auditor Version	1.3
 	Audit Type	Full, Including uninstalled
 	Audited Packages	595
 	Audit Date	Tue Dec 01 07:56:15 EST 2026
@@ -195,7 +199,7 @@ The device header comes first, then one row per package:
 	,
 		"androidVersion":"Android 15",
 		"auditor":"GetAppName",
-		"auditorVersion":"1.1",
+		"auditorVersion":"1.3",
 		"auditType":"Full, Including uninstalled",
 		"auditedPackages":526
 	,
@@ -491,10 +495,11 @@ it. `Verify/README.md` is the same information in one place.
 device serial from `adb devices` when none is given. The folder under `testdata/`
 is spelled `Verifiy`, and that is the spelling on disk.
 
-The four captures are `--include-path --include-uninstalled --format-json`,
-`--include-uninstalled --format-json`, `--include-path --include-uninstalled` and
-`--include-uninstalled`, written as `allPath.json`, `all.json`, `allPath.txt` and
-`all.txt`.
+The four captures are `--include-path --include-uninstalled --include-permissions --format-json`,
+`--include-uninstalled --include-permissions --format-json`,
+`--include-path --include-uninstalled --include-permissions` and
+`--include-uninstalled --include-permissions`, written as `allPath.json`,
+`all.json`, `allPath.txt` and `all.txt`.
 
 `compare.sh` pushes the jar and installs the APK first, then compares each capture
 in two parts: the device header field by field — everything except `auditor`,

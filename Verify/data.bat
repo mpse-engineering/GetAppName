@@ -11,10 +11,10 @@ echo Argument passed: !DATA_DIR!
 
 if not exist "!DATA_DIR!" mkdir "!DATA_DIR!"
 
-call :run "!DATA_DIR!\allPath.json" --include-path --include-uninstalled --format-json
-call :run "!DATA_DIR!\all.json"     --include-uninstalled --format-json
-call :run "!DATA_DIR!\allPath.txt"  --include-path --include-uninstalled
-call :run "!DATA_DIR!\all.txt"      --include-uninstalled
+call :run "!DATA_DIR!\allPath.json" --include-path --include-uninstalled --include-permissions --format-json
+call :run "!DATA_DIR!\all.json"     --include-uninstalled --include-permissions --format-json
+call :run "!DATA_DIR!\allPath.txt"  --include-path --include-uninstalled --include-permissions
+call :run "!DATA_DIR!\all.txt"      --include-uninstalled --include-permissions
 
 exit /b 0
 

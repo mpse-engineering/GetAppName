@@ -28,10 +28,10 @@ tool with `data.sh` and `datas.sh` and compares them:
 
 | Capture | Flags |
 | ------- | ----- |
-| `allPath.json` | `--include-path --include-uninstalled --format-json` |
-| `all.json` | `--include-uninstalled --format-json` |
-| `allPath.txt` | `--include-path --include-uninstalled` |
-| `all.txt` | `--include-uninstalled` |
+| `allPath.json` | `--include-path --include-uninstalled --include-permissions --format-json` |
+| `all.json` | `--include-uninstalled --include-permissions --format-json` |
+| `allPath.txt` | `--include-path --include-uninstalled --include-permissions` |
+| `all.txt` | `--include-uninstalled --include-permissions` |
 
 Captures land in `../testdata/<Version>/<name>/data` (GetAppName) and
 `../testdata/<Version>/<name>/datas` (GetAppNameService); a second run with the same

@@ -12,6 +12,7 @@ public class TextUtility
 	public static final String EMPTY_STRING = "";
 	public static final char COMMA = ',';
 	public static final String COMMA_NL = ",\n";
+	public static final String COMMA_SPACE = ", ";
 
 	/**
 	 * RFC 8259 Compliant
