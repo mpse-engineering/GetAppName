@@ -82,7 +82,7 @@ then use it as
 
 	  --include-uninstalled   every package on the device, whatever its installation status
 	  --include-path          append APK path, TAB-separated
-	  --include-permissions   append the requested permissions, TAB-separated
+	  --include-permissions   append the requested permissions, merged for a shared UID, TAB-separated
 	  --format-json           emit {"device":{...},"packages":[...]} instead of TAB rows
 	  --set pkgA pkgB ...     explicit package list; every installation type is looked up
 
@@ -116,7 +116,7 @@ seven or eight columns.
 | Version Name   | `PackageInfo.versionName`. When a package has no string version, `Unknown (<long version code>)`, for example `Unknown (352090000)`. |
 | Type           | An `AndroidPackageType` name — see below. |
 | Path           | `sourceDir` of the base APK. Only with `--include-path`. |
-| Permissions    | The permissions the package requests, `PackageInfo.requestedPermissions`, in one cell separated by `", "` — for example `android.permission.INTERNET, android.permission.ACCESS_NETWORK_STATE`. Empty when the package requests none. Only with `--include-permissions`. |
+| Permissions    | The permissions the package requests, `PackageInfo.requestedPermissions`, in one cell separated by `", "` — for example `android.permission.INTERNET, android.permission.ACCESS_NETWORK_STATE`. Empty when the package requests none. When the package has a `sharedUserId`, this is the union of the `requestedPermissions` of every package in the same UID, sorted and de-duplicated, because packages that share a UID share permissions. Only with `--include-permissions`. |
 
 Rows are sorted by label, so a listing comes back in the same order on every run.
 
@@ -170,7 +170,7 @@ The device header comes first, then one row per package:
 	Android API	36
 	Android Version	Android 16
 	Auditor	GetAppName
-	Auditor Version	1.3
+	Auditor Version	1.4
 	Audit Type	Full, Including uninstalled
 	Audited Packages	595
 	Audit Date	Tue Dec 01 07:56:15 EST 2026
@@ -199,7 +199,7 @@ The device header comes first, then one row per package:
 	,
 		"androidVersion":"Android 15",
 		"auditor":"GetAppName",
-		"auditorVersion":"1.3",
+		"auditorVersion":"1.4",
 		"auditType":"Full, Including uninstalled",
 		"auditedPackages":526
 	,

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 import android.annotation.SuppressLint;
 import android.content.BroadcastReceiver;
@@ -531,8 +532,9 @@ public class PackageServiceReceiver extends BroadcastReceiver
 		String thePath = aApplicationInfo.sourceDir != null ? aApplicationInfo.sourceDir : "";
 
 		String[] thePermissions = null;
+
 		if (varIsIncludePermissions)
-			thePermissions = varPackageInfo.requestedPermissions;
+			thePermissions = getPermissions(varPackageInfo);
 
 		int theUID = aApplicationInfo.uid;
 		String aVersionName = varPackageInfo.versionName;
@@ -556,6 +558,65 @@ public class PackageServiceReceiver extends BroadcastReceiver
 			theStatus = getPackageStatus(aApplicationInfo, thePackageName);
 
 		return (new Package(theUID, thePackageName, theFinalLabel.trim(), theStatus, aVersionName, getAndroidPackageType(varPackageInfo, aApplicationInfo, thePackageName), thePath, thePermissions));
+	}
+
+	@SuppressLint("WrongConstant")
+	private String[] getPermissions(PackageInfo varPackageInfo)
+	{
+		String[] thePermissions = null;
+		try
+		{
+
+			if (varPackageInfo != null)
+			{
+				thePermissions = varPackageInfo.requestedPermissions;
+
+				String theSharedUserId = varPackageInfo.sharedUserId;
+				// packages with shared ID, share same permissions
+				if (theSharedUserId != null)
+				{
+					ApplicationInfo anApplicationInfo = varPackageInfo.applicationInfo;
+					if (anApplicationInfo != null)
+					{
+						int theUID = anApplicationInfo.uid;
+						String[] tmpSharedPackages = oPackageManager.getPackagesForUid(theUID);
+						Set<String> tmpUIDPermissions = new TreeSet<>();
+						if (thePermissions != null)
+							Collections.addAll(tmpUIDPermissions, thePermissions);
+
+						if (tmpSharedPackages != null)
+						{
+							for (String aPackage : tmpSharedPackages)
+							{
+								try
+								{
+
+									PackageInfo sharedInfo = null;
+									if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+										sharedInfo = oPackageManager.getPackageInfo(aPackage, PackageManager.PackageInfoFlags.of(UNINSTALLED_PACKAGES_MASK));
+									else
+										sharedInfo = oPackageManager.getPackageInfo(aPackage, (int) UNINSTALLED_PACKAGES_MASK);
+									if (sharedInfo != null)
+									{
+										String[] sharedPerms = sharedInfo.requestedPermissions;
+										if (sharedPerms != null)
+											Collections.addAll(tmpUIDPermissions, sharedPerms);
+									}
+								}
+								catch (Exception e)
+								{
+								}
+							}
+						}
+						thePermissions = tmpUIDPermissions.toArray(new String[0]);
+					}
+				}
+			}
+		}
+		catch (Exception e)
+		{
+		}
+		return (thePermissions);
 	}
 
 	private InstallStatusType getPackageStatus(ApplicationInfo varApplicationInfo, String varPackageName)

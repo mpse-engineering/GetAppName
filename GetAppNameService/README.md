@@ -90,7 +90,7 @@ can be piped straight into `jq`, `awk` or `cut`.
 	# append the APK path as a sixth column
 	adb exec-out /data/local/tmp/getappnameservice.sh --include-path
 
-	# append the requested permissions after the path
+	# append the requested permissions after the path (merged for a shared UID)
 	adb exec-out /data/local/tmp/getappnameservice.sh --include-path --include-permissions
 
 	# JSON-style output
@@ -115,7 +115,7 @@ can be piped straight into `jq`, `awk` or `cut`.
 | _(none)_                | All installed packages, one TAB row each                           |
 | `--include-uninstalled` | List every package on the device whatever its installation status: installed, uninstalled, disabled by user, disabled until used, disabled system |
 | `--include-path`        | Append the APK path as the last column                             |
-| `--include-permissions` | Append the requested permissions as the last column                |
+| `--include-permissions` | Append the requested permissions as the last column; for a shared UID, the merged list of the UID |
 | `--format-json`         | Emit `{"device":{...},"packages":[{"package":...,"uid":...,"label":...,"installStatusType":...,"versionName":...,"type":...},...]}` instead of TAB rows    |
 | `--set pkgA pkgB ...`   | Only the listed packages, each queried with `MATCH_UNINSTALLED_PACKAGES`, so uninstalled-but-remembered packages are found; `--include-uninstalled` changes nothing in set mode |
 
@@ -137,7 +137,7 @@ seven or eight columns.
 | Version Name   | `PackageInfo.versionName`. When a package has no string version, `Unknown (<long version code>)`, for example `Unknown (352090000)`. |
 | Type           | An `AndroidPackageType` name — see below. |
 | Path           | `sourceDir` of the base APK. Only with `--include-path`. |
-| Permissions    | The permissions the package requests, `PackageInfo.requestedPermissions`, in one cell separated by `", "` — for example `android.permission.INTERNET, android.permission.ACCESS_NETWORK_STATE`. Empty when the package requests none. Only with `--include-permissions`. |
+| Permissions    | The permissions the package requests, `PackageInfo.requestedPermissions`, in one cell separated by `", "` — for example `android.permission.INTERNET, android.permission.ACCESS_NETWORK_STATE`. Empty when the package requests none. When the package has a `sharedUserId`, this is the union of the `requestedPermissions` of every package in the same UID, sorted and de-duplicated, because packages that share a UID share permissions. Only with `--include-permissions`. |
 
 Rows are sorted by label. `--set` is the exception: it returns the packages in
 the order you named them.
@@ -198,7 +198,7 @@ TAB-delimited (default), device header first:
 	Android API	36
 	Android Version	Android 16
 	Auditor	GetAppName
-	Auditor Version	1.3
+	Auditor Version	1.4
 	Audit Type	Full, Including uninstalled
 	Audited Packages	595
 	Audit Date	Tue Dec 01 07:56:15 EST 2026
@@ -225,7 +225,7 @@ With ```--format-json``` (RFC 8259 — no quote fix-up needed before a strict pa
 	,
 		"androidVersion":"Android 15",
 		"auditor":"PackageServiceReceiver",
-		"auditorVersion":"1.3",
+		"auditorVersion":"1.4",
 		"auditType":"Full, Including uninstalled",
 		"auditedPackages":526
 	,

@@ -8,6 +8,8 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * https://github.com/mpse-engineering/GetAppName
@@ -44,7 +46,7 @@ import java.util.Map;
  */
 public class GetAppName
 {
-	public static final String VERSION = "1.3";
+	public static final String VERSION = "1.4";
 
 	private static final int MATCH_INSTANT = 0x00800000;
 	private static final int MATCH_STATIC_SHARED_AND_SDK_LIBRARIES = 0x04000000;
@@ -131,6 +133,8 @@ public class GetAppName
 	private static Class<?>[] oParamTypesPackageManagerGetApplicationEnabledSetting;
 	private static Method oMethodPackageManagerInstalledPackages;
 	private static Class<?>[] oParamTypesPackageManagerInstalledPackages;
+	private static Method oMethodIPackageManagerGetPackagesForUid;
+	private static Class<?>[] oParamTypesPackageManagerGetPackagesForUid;
 	private static Method oMethodPackageManagerInstanceGetSharedLibraries;
 	private static Class<?>[] oParamTypesPackageManagerInstanceGetSharedLibraries;
 
@@ -149,6 +153,7 @@ public class GetAppName
 
 	// PackageInfo
 	private static Field oFieldPackageInfoApplicationInfo; // PackageInfo.applicationInfo
+	private static Field oFieldPackageInfoSharedUserId; // PackageInfo.sharedUserId
 	private static Field oFieldPackageInfoVersionCode; // PackageInfo.versionCode
 	private static Method oMethodPackageInfoGetLongVersionCode; // PackageInfo.getLongVersionCode()
 	private static Field oFieldPackageInfoOverlayTarget; // PackageInfo.overlayTarget
@@ -376,6 +381,8 @@ public class GetAppName
 
 		oFieldPackageInfoApplicationInfo = oPackageInfo.getField("applicationInfo");
 		oFieldPackageInfoApplicationInfo.setAccessible(true);// Protects against future visibility changes
+		oFieldPackageInfoSharedUserId = oPackageInfo.getField("sharedUserId");
+		oFieldPackageInfoSharedUserId.setAccessible(true);// Protects against future visibility changes
 		oFieldPackageInfoVersionCode = oPackageInfo.getField("versionCode");
 		oFieldPackageInfoVersionCode.setAccessible(true);// Protects against future visibility changes
 		oFieldPackageInfoRequestedPermissions = oPackageInfo.getField("requestedPermissions");
@@ -445,6 +452,11 @@ public class GetAppName
 				oMethodPackageManagerInstalledPackages = aMethod;
 				oParamTypesPackageManagerInstalledPackages = aParams;
 			}
+			else if (oMethodIPackageManagerGetPackagesForUid == null && aName.equals("getPackagesForUid") && aParams.length >= 1)
+			{
+				oMethodIPackageManagerGetPackagesForUid = aMethod;
+				oParamTypesPackageManagerGetPackagesForUid = aParams;
+			}
 			else if (oMethodPackageManagerGetApplicationEnabledSetting == null && aName.equals("getApplicationEnabledSetting") && aParams.length >= 1)
 			{
 				oMethodPackageManagerGetApplicationEnabledSetting = aMethod;
@@ -459,7 +471,8 @@ public class GetAppName
 			{
 				oMethodPackageManagerGetUsers = aMethod;
 			}
-			if (oMethodPackageManagerInstalledPackages != null && oMethodPackageManagerGetApplicationEnabledSetting != null && oMethodPackageManagerInstanceGetSharedLibraries != null && oMethodPackageManagerGetUsers != null)
+			if (oMethodPackageManagerInstalledPackages != null && oMethodIPackageManagerGetPackagesForUid != null && oMethodPackageManagerGetApplicationEnabledSetting != null && oMethodPackageManagerInstanceGetSharedLibraries != null
+					&& oMethodPackageManagerGetUsers != null)
 				break;
 		}
 
@@ -925,7 +938,7 @@ public class GetAppName
 		int theUID = (int) oFieldApplicationInfoUID.get(theApplicationInfo);
 		String[] thePermissions = null;
 		if (varIsIncludePermissions)
-			thePermissions = (String[]) oFieldPackageInfoRequestedPermissions.get(varPackageInfoObject);
+			thePermissions = getPermissions(varPackageManager, varPackageInfoObject);
 
 		CharSequence aLabel = (CharSequence) oFieldApplicationInfoNonLocalizedLabel.get(theApplicationInfo);
 		InstallStatusType theStatus = getPackageStatus(varPackageManager, theApplicationInfo, thePackageName, varBuildversionSDK);
@@ -1018,6 +1031,73 @@ public class GetAppName
 		}
 
 		return (new Package(theUID, thePackageName, theFinalLabel.trim(), theStatus, aVersionName, getAndroidPackageType(varPackageInfoObject, theApplicationInfo, thePackageName), thePath, thePermissions));
+	}
+
+	private static String[] getPermissions(Object varPackageManager, Object varPackageInfo)
+	{
+		String[] thePermissions = null;
+		try
+		{
+			Object[] tmpGetPackagesForUidInvokeArgs = new Object[oParamTypesPackageManagerGetPackagesForUid.length];
+			if (tmpGetPackagesForUidInvokeArgs.length >= 2)
+				tmpGetPackagesForUidInvokeArgs[1] = 0; // userId
+			Object[] tmpGetPackageInfoInvokeArgs = new Object[oParamTypesPackageManagerApplicationInfo.length];
+
+			// Note: Use (long) GET_PERMISSIONS on API 33+ or (int) GET_PERMISSIONS on API <= 32
+			tmpGetPackageInfoInvokeArgs[1] = (oParamTypesPackageManagerApplicationInfo[1] == long.class) ? (Object) Long.valueOf(UNINSTALLED_PACKAGES_MASK) : Integer.valueOf((int) UNINSTALLED_PACKAGES_MASK);
+			if (tmpGetPackageInfoInvokeArgs.length >= 3)
+				tmpGetPackageInfoInvokeArgs[2] = 0; // userId
+			if (tmpGetPackageInfoInvokeArgs.length == 4)
+				tmpGetPackageInfoInvokeArgs[3] = 0; // additional flags
+
+			if (varPackageInfo != null)
+			{
+				thePermissions = (String[]) oFieldPackageInfoRequestedPermissions.get(varPackageInfo);
+				String theSharedUserId = (String) oFieldPackageInfoSharedUserId.get(varPackageInfo);
+				// packages with shared ID, share same permissions
+				if (theSharedUserId != null)
+				{
+
+					Object anApplicationInfo = oFieldPackageInfoApplicationInfo.get(varPackageInfo);
+					if (anApplicationInfo != null)
+					{
+						int theUID = oFieldApplicationInfoUID.getInt(anApplicationInfo);
+						tmpGetPackagesForUidInvokeArgs[0] = theUID;
+
+						String[] tmpSharedPackages = (String[]) oMethodIPackageManagerGetPackagesForUid.invoke(varPackageManager, tmpGetPackagesForUidInvokeArgs);
+						Set<String> tmpUIDPermissions = new TreeSet<String>();
+						if (thePermissions != null)
+							Collections.addAll(tmpUIDPermissions, thePermissions);
+
+						if (tmpSharedPackages != null)
+						{
+							for (String aPackage : tmpSharedPackages)
+							{
+								try
+								{
+									tmpGetPackageInfoInvokeArgs[0] = aPackage;
+									Object sharedInfo = oMethodIPackageManagerGetPackageInfo.invoke(varPackageManager, tmpGetPackageInfoInvokeArgs);
+									if (sharedInfo != null)
+									{
+										String[] sharedPerms = (String[]) oFieldPackageInfoRequestedPermissions.get(sharedInfo);
+										if (sharedPerms != null)
+											Collections.addAll(tmpUIDPermissions, sharedPerms);
+									}
+								}
+								catch (Exception e)
+								{
+								}
+							}
+						}
+						thePermissions = tmpUIDPermissions.toArray(new String[0]);
+					}
+				}
+			}
+		}
+		catch (Exception e)
+		{
+		}
+		return (thePermissions);
 	}
 
 	private static InstallStatusType getPackageStatus(Object varPackageManager, Object varApplicationInfo, String varPackageName, int varBuildversionSDK) throws ReflectiveOperationException
